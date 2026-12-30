@@ -6,6 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const PORT = process.env.PORT || 3000;
+process.on('unhandledRejection', e => console.error('unhandled', e && e.message || e));
 const PASSWORD = process.env.APP_PASSWORD || '';
 const SECRET = process.env.APP_SECRET || crypto.createHash('sha256').update('facai:' + PASSWORD).digest('hex');
 const PUBLIC = path.join(__dirname, 'public');
@@ -16,12 +17,15 @@ if (process.env.DATABASE_URL) {
   const { Pool } = require('pg');
   const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
-    ssl: /localhost|127\.0\.0\.1/.test(process.env.DATABASE_URL) ? false : { rejectUnauthorized: false },
+    // Render 的 Internal URL（主机名没有点，例如 dpg-xxxx-a）不用 SSL；External URL（.render.com）要 SSL
+    ssl: (() => { try { const h = new URL(process.env.DATABASE_URL).hostname; return h.includes('.') && !/^(localhost|127\.0\.0\.1)$/.test(h) ? { rejectUnauthorized: false } : false; } catch (e) { return false; } })(),
   });
+  pool.on('error', e => console.error('pg pool error', e.message));
   const ready = pool.query(`
     create table if not exists facai_kv (coll text not null, id text not null, data jsonb not null, updated timestamptz default now(), primary key (coll, id));
     create table if not exists facai_images (id text primary key, mime text not null, bytes bytea not null, created timestamptz default now());
   `);
+  ready.then(() => console.log('database ready')).catch(e => console.error('DATABASE ERROR — 请检查 DATABASE_URL:', e.message));
   store = {
     async list(coll) { await ready; const r = await pool.query('select id, data from facai_kv where coll=$1', [coll]); return r.rows.map(x => ({ id: x.id, ...x.data })); },
     async get(coll, id) { await ready; const r = await pool.query('select data from facai_kv where coll=$1 and id=$2', [coll, id]); return r.rows[0] ? r.rows[0].data : null; },
