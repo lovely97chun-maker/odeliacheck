@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: odeliacheck
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: APP_PASSWORD
+        sync: false
+      - key: APP_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false

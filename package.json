@@ -1,0 +1,9 @@
+{
+  "name": "odeliacheck",
+  "version": "1.0.0",
+  "description": "发财对奖簿 — 4D 马票对奖网页",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "pg": "^8.13.1" }
+}

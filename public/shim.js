@@ -1,0 +1,165 @@
+// 把网页原本用的 claude.use('db' / 'assets' / 'sample') 换成自己的伺服器 + 免费文字辨识 (Tesseract)
+(function () {
+  let TOKEN = '';
+  try { TOKEN = localStorage.getItem('facai_token') || ''; } catch (e) {}
+  const api = async (path, opt = {}) => {
+    const r = await fetch(path, { ...opt, headers: { ...(opt.headers || {}), 'x-token': TOKEN } });
+    if (r.status === 401) { showLogin(); throw new Error('请先登录'); }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || ('错误 ' + r.status));
+    return j;
+  };
+  window.__imgUrl = id => '/img/' + encodeURIComponent(id) + (TOKEN ? '?t=' + TOKEN : '');
+
+  /* ---------- login ---------- */
+  let loginShown = false;
+  function showLogin() {
+    if (loginShown) return; loginShown = true;
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;inset:0;z-index:99;background:#b8f5d0;display:flex;align-items:center;justify-content:center;padding:20px;font:16px Inter,"Noto Sans SC",sans-serif;color:#111';
+    box.innerHTML = '<form style="background:#fff;border-radius:18px;padding:24px;width:100%;max-width:360px"><h2 style="margin:0 0 12px;font-size:26px">发财对奖簿</h2><label for="pw">密码</label><input id="pw" type="password" autocomplete="current-password" style="width:100%;min-height:44px;border:1px solid #ccc;border-radius:10px;padding:10px;font-size:16px;margin:6px 0 12px"><button style="width:100%;min-height:44px;border-radius:12px;border:0;background:#111;color:#fff;font-weight:600;font-size:16px">登录</button><p id="pwMsg" style="color:#b3261e;font-size:14px;margin:8px 0 0"></p></form>';
+    document.body.appendChild(box);
+    box.querySelector('form').onsubmit = async e => {
+      e.preventDefault();
+      const r = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: box.querySelector('#pw').value }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) { box.querySelector('#pwMsg').textContent = j.error || '登录失败'; return; }
+      TOKEN = j.token || ''; try { localStorage.setItem('facai_token', TOKEN); } catch (e) {}
+      location.reload();
+    };
+    setTimeout(() => box.querySelector('#pw').focus(), 50);
+  }
+
+  /* ---------- db shim with polling ---------- */
+  const state = { tickets: [], results: {}, settings: {} };
+  const subs = { tickets: [], results: [], rates: [] };
+  const snapDocs = arr => ({ docs: arr.map(d => { const { id, ...rest } = d; return { id, data: () => rest }; }), metadata: { fromCache: false } });
+  const notify = () => {
+    subs.tickets.forEach(cb => cb(snapDocs(state.tickets)));
+    subs.results.forEach(cb => cb(snapDocs(Object.entries(state.results).map(([id, d]) => ({ id, ...d })))));
+    const r = state.settings.rates; subs.rates.forEach(cb => cb({ exists: !!r, data: () => r || {} }));
+  };
+  let loaded = null;
+  async function refresh() {
+    const j = await api('/api/all');
+    state.tickets = j.tickets || []; state.results = j.results || {}; state.settings = j.settings || {};
+    notify();
+  }
+  const ensure = () => (loaded = loaded || refresh());
+  setInterval(() => { if (document.visibilityState === 'visible') refresh().catch(() => {}); }, 20000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh().catch(() => {}); });
+
+  function doc(p) {
+    const [coll, id] = p.split('/');
+    const local = data => {
+      if (coll === 'tickets') { const i = state.tickets.findIndex(t => t.id === id); if (data === null) { if (i >= 0) state.tickets.splice(i, 1); } else if (i >= 0) state.tickets[i] = { id, ...data }; else state.tickets.push({ id, ...data }); }
+      else if (coll === 'results') { if (data === null) delete state.results[id]; else state.results[id] = data; }
+      else if (coll === 'settings') { if (data === null) delete state.settings[id]; else state.settings[id] = data; }
+      notify();
+    };
+    const url = '/api/' + coll + '/' + encodeURIComponent(id);
+    return {
+      async set(data) { await api(url, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) }); local(data); },
+      async update(data) { const cur = coll === 'tickets' ? (state.tickets.find(t => t.id === id) || {}) : (state[coll] || {})[id] || {}; const { id: _, ...rest } = cur; const nd = { ...rest, ...data }; await this.set(nd); },
+      async delete() { await api(url, { method: 'DELETE' }); local(null); },
+      onSnapshot(cb) { if (p === 'settings/rates') subs.rates.push(cb); ensure().then(() => cb({ exists: !!state.settings.rates, data: () => state.settings.rates || {} })).catch(() => {}); return () => {}; },
+    };
+  }
+  const db = {
+    doc,
+    collection(name) {
+      return { onSnapshot(cb, err) { (subs[name] = subs[name] || []).push(cb);
+        ensure().then(() => cb(name === 'tickets' ? snapDocs(state.tickets) : snapDocs(Object.entries(state.results).map(([id, d]) => ({ id, ...d }))))).catch(e => err && err(e)); return () => {}; } };
+    },
+  };
+
+  /* ---------- images ---------- */
+  const assets = {
+    async upload(blob) { const j = await api('/api/images', { method: 'POST', headers: { 'content-type': blob.type || 'image/jpeg' }, body: blob }); return { id: j.id, url: window.__imgUrl(j.id) }; },
+  };
+
+  /* ---------- free OCR with Tesseract.js ---------- */
+  let workerP = null, progressCb = null;
+  function loadScript(src) { return new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => bad(new Error('载入文字辨识失败，请检查网络')); document.head.appendChild(s); }); }
+  async function getWorker() {
+    if (!workerP) workerP = (async () => {
+      if (!window.Tesseract) await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
+      const w = await Tesseract.createWorker('eng', 1, { logger: m => { if (progressCb && m.status === 'recognizing text') progressCb(m.progress); } });
+      await w.setParameters({
+        tessedit_char_whitelist: '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz=()[]/*.:+- ',
+        preserve_interword_spaces: '1',
+      });
+      return w;
+    })();
+    return workerP;
+  }
+  async function prep(blob) {
+    // upscale small screenshots, grayscale + contrast, so Tesseract reads better
+    try {
+      const bm = await createImageBitmap(blob);
+      const k = bm.width < 1100 ? Math.min(2.2, 1400 / bm.width) : 1;
+      const c = document.createElement('canvas'); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k);
+      const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(bm, 0, 0, c.width, c.height);
+      const im = x.getImageData(0, 0, c.width, c.height), d = im.data;
+      for (let i = 0; i < d.length; i += 4) { let g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; g = g > 170 ? 255 : g < 90 ? 0 : (g - 90) * 3.19; d[i] = d[i + 1] = d[i + 2] = g; }
+      x.putImageData(im, 0, 0);
+      return await new Promise(r => c.toBlob(b => r(b || blob), 'image/png'));
+    } catch (e) { return blob; }
+  }
+  const DIG = { O: '0', o: '0', D: '0', Q: '0', I: '1', l: '1', i: '1', '|': '1', Z: '2', z: '2', S: '5', s: '5', B: '8', G: '6', b: '6', T: '7', g: '9', q: '9' };
+  const toDig = s => s.replace(/[OoDQIli|ZzSsBGbTgq]/g, ch => DIG[ch]);
+  function fixOCR(text) {
+    const out = [];
+    for (let ln of text.split(/\r?\n/)) {
+      ln = ln.replace(/[—–]/g, '-').replace(/\s+/g, ' ').trim();
+      if (!ln) continue;
+      let m;
+      // company line like *MPTHE (star often read as # % x +)
+      if ((m = ln.match(/^[*#%x+'"]?\s*([MPKTSBWHE]{1,9})$/))) { out.push('*' + m[1]); continue; }
+      if ((m = ln.match(/^([MPKTSBWHE]{1,9})\s*\*\s*\w*$/))) { out.push(ln); continue; } // mw style "MPTHE * BSSACA"
+      // GT line
+      if ((m = ln.match(/^[G6C]\s*[T7]\s*[=\-:]\s*([0-9OoIlS.,]+)/))) { out.push('GT=' + toDig(m[1])); continue; }
+      // date line 30/12
+      if ((m = ln.match(/^([0-9OoIlSZ]{1,2})\s*[/1lI]\s*([0-9OoIlS]{1,2})$/)) && ln.includes('/')) { out.push(toDig(m[1]) + '/' + toDig(m[2])); continue; }
+      // bet line  NNNN=amounts
+      if ((m = ln.match(/^([\[(]?)\s*([0-9OoDQIli|ZzSsBGbTgq]{4})\s*([\])]?)\s*[=:]\s*(.+)$/))) {
+        let num = toDig(m[2]), rest = m[4];
+        rest = rest.replace(/\(\s*[iIl1|]\s*[B8]\s*[o0O]\s*[xX]\s*\)/g, ' \u0001')
+                   .replace(/\(\s*[B8]\s*[o0O]\s*[xX]\s*\)/g, ' \u0002')
+                   .replace(/(\d)\s*[B8](?=\s|$|\(|-)/g, (x, d) => d + 'B')
+                   .replace(/(\d)\s*[S5](?=\s|$|\(|-)/g, (x, d) => d + 'S')
+                   .replace(/(\d)\s*A\s*[1lI]/g, (x, d) => d + 'A1');
+        // "128 (IBox)" with no letter at all is almost always "12B (IBox)"
+        if (!/[BSA]/.test(rest.replace(/[\u0001\u0002]/g, ''))) rest = rest.replace(/^(\d+(?:\.\d+)?)8(?=\s|$)/, '$1B');
+        rest = rest.replace(/\u0001/g, '(IBox)').replace(/\u0002/g, '(Box)');
+        out.push(m[1] + num + m[3] + '=' + rest.replace(/\s+/g, ' ').trim());
+        continue;
+      }
+      out.push(ln);
+    }
+    return out.join('\n');
+  }
+  window.__fixOCR = fixOCR;
+  async function sample(prompt, opts = {}) {
+    if (!opts.images || !opts.images.length) throw new Error('这个版本只用来读截图');
+    const w = await getWorker();
+    progressCb = p => opts.onText && opts.onText({ text: 'x'.repeat(Math.round(p * 400)), delta: '' });
+    const { data } = await w.recognize(await prep(opts.images[0]));
+    progressCb = null;
+    return { text: fixOCR(data.text || ''), truncated: false };
+  }
+  sample.limits = async () => ({ images: true, webSearch: true });
+  sample.json = async () => { throw new Error('not used'); };
+
+  window.__fetchResults = (date, codes) => api('/api/fetch-results?date=' + date + '&codes=' + codes.join(''));
+
+  window.claude = {
+    use: async name => {
+      if (name === 'db') { try { await ensure(); } catch (e) { if (/登录/.test(e.message)) return new Promise(() => {}); } return db; }
+      if (name === 'assets') return assets;
+      if (name === 'sample') return sample;
+      return null;
+    },
+  };
+  fetch('/api/ping', { headers: { 'x-token': TOKEN } }).then(r => r.json()).then(j => { if (j.auth && !j.ok) showLogin(); }).catch(() => {});
+})();

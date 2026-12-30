@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>发财对奖簿</title>
+<meta name="claude:search" content="A 4D lottery ticket checker in Chinese with number and ticket search, tabs for tickets, adding tickets, results, payout rates and history. Upload ticket screenshots or paste ticket text, and it checks iBox, Big, Small and A bets against each company's draw results and totals stake, winnings and profit per day. Each ticket keeps its screenshots, and every bet price, stake, prize amount, result and rate can be edited, like a betting slip ledger.">
+<script src="/shim.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&family=Noto+Sans+SC:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b0b0b);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#666,#a5a5a5);--line:light-dark(#e4e4e4,#2a2a2a);--mint:#b8f5d0;--card:light-dark(#f5f5f5,#161616);--win:light-dark(#0a7d3c,#7ef0ad);--bad:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,"Noto Sans SC",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Space Grotesk","Noto Sans SC",sans-serif;line-height:1.05;margin:0}
+h2{font-size:22px;margin:0 0 12px}
+.wrap{max-width:880px;margin:0 auto;padding:0 16px}
+button,input,textarea,select{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer;font-weight:600}
+button.ghost{background:transparent;color:var(--ink)}button.small{min-height:36px;padding:0 12px;font-size:14px}button:disabled{opacity:.5;cursor:default}
+input,textarea{border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:10px 12px;min-height:44px;width:100%}
+textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;line-height:1.45}
+:focus-visible{outline:3px solid #2fbf71;outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.muted{color:var(--mute);font-size:14px}.win{color:var(--win)}.bad{color:var(--bad)}
+table{border-collapse:collapse;width:100%}td,th{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left}th{font-size:13px;color:var(--mute);font-weight:600}td.n,th.n{text-align:right;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--mint);color:#0b0b0b}
+.top .wrap{padding-top:18px;padding-bottom:16px}
+.top .head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.top h1{font-size:30px}
+.top input{background:#fff;color:#111;border-color:#0b0b0b;width:auto;min-height:40px;padding:6px 10px}
+.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+.sum div{background:#fff;border-radius:14px;padding:10px 12px}
+.sum small{font-size:13px;color:#444;display:block}
+.sum .big{font-size:28px;display:block;margin-top:4px;color:#0b0b0b}
+.sum .net.pos .big{color:#0a7d3c}.sum .net.neg .big{color:#b3261e}
+.sumnote{font-size:14px;margin:10px 0 0}
+@media(max-width:520px){.sum .big{font-size:21px}.top h1{font-size:26px}}
+.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.tabs .wrap{display:flex;gap:4px;overflow-x:auto;padding-top:6px;padding-bottom:6px}
+.tabs button{background:transparent;color:var(--ink);border:0;flex:none;min-height:40px;padding:0 14px;border-radius:999px;font-weight:600}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+main .wrap{padding-top:20px;padding-bottom:60px}
+.pane[hidden]{display:none}
+</style>
+<header class="top">
+ <div class="wrap">
+  <div class="head">
+   <h1>发财对奖簿</h1>
+   <label class="row" style="gap:6px;font-size:14px">开彩日期 <input type="date" id="day"></label>
+  </div>
+  <div class="sum">
+   <div><small>当天下注</small><span class="big" id="sStake">RM0</span></div>
+   <div><small>当天中奖</small><span class="big" id="sWin">RM0</span></div>
+   <div class="net" id="sNetBox"><small>赢 / 亏</small><span class="big" id="sNet">RM0</span></div>
+  </div>
+  <p class="sumnote" id="sNote"></p>
+ </div>
+</header>
+<nav class="tabs" aria-label="分页"><div class="wrap" role="tablist">
+ <button role="tab" data-tab="tk" aria-selected="true">票</button>
+ <button role="tab" data-tab="add" aria-selected="false">＋ 加票</button>
+ <button role="tab" data-tab="res" aria-selected="false">成绩</button>
+ <button role="tab" data-tab="rate" aria-selected="false">赔率</button>
+ <button role="tab" data-tab="hist" aria-selected="false">历史</button>
+</div></nav>
+
+<div class="lb" id="lb" hidden><button id="lbX">关闭</button><img id="lbImg" alt="票的截图"></div>
+<input type="file" id="addImgFile" accept="image/*" multiple hidden>
+<main>
+<style>
+.tk{border:1px solid var(--line);border-radius:16px;margin-bottom:12px;overflow:hidden}
+.tk>summary{list-style:none;cursor:pointer;padding:14px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center}
+.tk>summary::-webkit-details-marker{display:none}
+.tk .t1{font-weight:700}.tk .t2{font-size:14px;color:var(--mute)}
+.tk .amt{text-align:right;font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:20px;grid-row:span 2}
+.tk .amt small{display:block;font:600 12px Inter,sans-serif;color:var(--mute)}
+.tk .body{padding:0 16px 16px;border-top:1px solid var(--line);background:var(--card)}
+.tk .warn{color:var(--bad);font-size:14px;margin:10px 0 0}
+.wt td{padding:8px 6px}.wt input{width:110px;min-height:38px;padding:6px 8px;text-align:right}
+.wt .ov{color:#b07a00;font-size:12px}
+.blk{margin-top:14px}.blk h4{margin:0 0 6px;font-size:15px}
+.stk{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.stk input{width:140px}
+.shots{display:flex;gap:8px;overflow-x:auto}.shots img{height:120px;border-radius:10px;border:1px solid var(--line);cursor:zoom-in;flex:none}
+.be{margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}.be .co-in{width:120px;display:inline-block;margin-left:6px}
+.be td{padding:4px 3px;border:0}.be input{min-height:40px;padding:6px;width:100%}.be .b-num{width:78px}.be select{min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:6px}
+.lb{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.88);overflow:auto;display:flex;align-items:flex-start;justify-content:center;padding:56px 10px 20px}.lb[hidden]{display:none}.lb img{max-width:100%;height:auto;background:#fff}
+.lb button{position:fixed;top:10px;right:10px;background:#fff;color:#111;border-color:#fff}
+.job{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;align-items:start;border:1px solid var(--line);border-radius:14px;padding:10px;margin-top:10px}.job img{width:64px;height:86px;object-fit:cover;object-position:top;border-radius:8px;border:1px solid var(--line);cursor:zoom-in}
+.dthumb{display:flex;gap:6px;margin-top:8px;overflow-x:auto}.dthumb img{height:70px;border-radius:8px;border:1px solid var(--line)}
+.srch{margin-bottom:14px}.srch input{font-size:18px}
+.fd{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:8px;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px}
+.fd:hover{border-color:var(--ink)}.fd b{font-family:"Space Grotesk",sans-serif}.fd .r{text-align:right;font-weight:700}
+.tk.hl{border-color:#2fbf71;box-shadow:0 0 0 2px #2fbf71}
+</style>
+<div class="wrap">
+ <section class="pane" id="p-tk">
+  <div class="srch"><input id="q" type="search" inputmode="numeric" placeholder="找号码 9584 或单号 117421" aria-label="找号码或单号"></div>
+  <div id="found" hidden></div>
+  <div id="tickets"><p class="muted">载入中…</p></div>
+ </section>
+
+<style>
+.up{display:block;border:2px dashed var(--line);border-radius:16px;padding:26px 16px;text-align:center;cursor:pointer;background:var(--card);font-weight:600}
+.up.on{border-color:#2fbf71}.up small{display:block;font-weight:400;color:var(--mute);margin-top:4px}
+.draft{border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:12px}
+.draft .st{font-size:14px;margin:6px 0 0}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:#2fbf71;width:0}
+</style>
+ <section class="pane" id="p-add" hidden>
+  <label class="up" id="drop" for="file">选截图 / 拍照<small>可以一次选很多张，读好会自动保存。用免费文字辨识，读完请看一下有没有红字</small></label>
+  <input type="file" id="file" accept="image/*" multiple hidden>
+  <p class="muted" id="readMsg"></p>
+  <div id="drafts"></div>
+  <details style="margin-top:16px"><summary>或者直接贴文字</summary>
+   <textarea id="paste" rows="8" style="margin-top:8px" placeholder="29/12&#10;*MPTHE&#10;9257=12B (IBox)&#10;GT=1380"></textarea>
+   <div class="row" style="margin-top:8px"><button class="ghost" id="addPaste">加进下面</button></div>
+  </details>
+  <div class="row" style="margin-top:16px"><button id="saveAll" hidden>全部保存</button></div>
+ </section>
+
+<style>
+.co{border:1px solid var(--line);border-radius:14px;margin-bottom:10px}
+.co>summary{padding:12px 14px;cursor:pointer;font-weight:600;display:flex;justify-content:space-between;gap:8px}
+.co .in{padding:0 14px 14px}.co label{font-size:13px;color:var(--mute);display:block;margin-top:8px}
+.co textarea{min-height:60px}
+</style>
+ <section class="pane" id="p-res" hidden>
+  <div class="row" style="margin-bottom:12px">
+   <button id="fetchRes">上网找成绩</button>
+   <button class="ghost" id="saveRes">保存成绩</button>
+  </div>
+  <p class="muted" id="resMsg">只要填有买的公司。号码用空格隔开。「上网找成绩」是自动去成绩网站抓，抓到后一定要对一下。</p>
+  <div id="resGrid"></div>
+  <p class="muted" id="resSrc"></p>
+ </section>
+
+<style>
+.rates{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.rates label{font-size:13px;color:var(--mute)}
+</style>
+ <section class="pane" id="p-rate" hidden>
+  <h2>赔率（每 RM1 Big）</h2>
+  <div class="rates" id="rates"></div>
+  <div class="row" style="margin-top:14px"><button id="saveRates">保存赔率</button><span class="muted" id="rateMsg"></span></div>
+  <p class="muted">iBox 会自动除以组数（24 / 12 / 6 / 4）。Small 只算头二三奖，A 只算头奖。</p>
+ </section>
+
+ <section class="pane" id="p-hist" hidden>
+  <h2>每天合计</h2>
+  <div class="row" style="margin-bottom:14px"><label class="ghost small" for="importFile" style="display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border:1px solid var(--ink);border-radius:12px;cursor:pointer;font-weight:600">导入旧资料（.json）</label><input type="file" id="importFile" accept=".json,application/json" hidden><span class="muted" id="importMsg"></span></div>
+  <table><thead><tr><th>日期</th><th class="n">下注</th><th class="n">中奖</th><th class="n">赢 / 亏</th></tr></thead><tbody id="hist"></tbody><tfoot id="histTot"></tfoot></table>
+ </section>
+</div>
+</main>
+
+<script>
+{
+const CO={M:'Magnum',P:'大马彩',T:'Toto',S:'新加坡',B:'Sabah 88',K:'Sandakan STC',W:'Cash Sweep',H:'豪龙',E:'9 Lotto'};
+const ORDER=['M','P','T','S','B','K','W','H','E'];
+const DEF={f:{M:2600,P:2600,T:2600,S:2600,B:2600,K:2600,W:2600,H:2900,E:3000},b2:1000,b3:500,sp:200,co:60,s1:3500,s2:2000,s3:1000,a:6000};
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const r2=n=>Math.round(n*100)/100;
+const rm=n=>'RM'+r2(n).toLocaleString('en-MY',{maximumFractionDigits:2});
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const nums4=s=>(String(s||'').match(/\d{4}/g)||[]);
+const perms=n=>{const f=[1,1,2,6,24],c={};for(const d of n)c[d]=(c[d]||0)+1;return Object.values(c).reduce((a,v)=>a/f[v],24)};
+const srt=n=>n.split('').sort().join('');
+const TN=['头奖','二奖','三奖'];
+
+let db=null,sample=null,assets=null,addImgFor=null,tickets=[],results={},rates=structuredClone(DEF),drafts=[];
+$('day').value=today();
+
+/* ---------- parser (4D only) ---------- */
+const clean=raw=>String(raw||'').split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&!/[\u4e00-\u9fff]{4,}/.test(x));
+function headId(raw){const L=String(raw||'').split(/\r?\n/).slice(0,5).join(' ');const w=L.match(/\b(mw\d{3,})\s*\((\d+)\)/i);if(w)return w[1]+'-'+w[2];const m=L.match(/\((V?\d{4,})\)/);return m?m[1]:''}
+function parseTicket(raw,fallback){
+ const L=String(raw||'').split(/\r?\n/).map(s=>s.trim());
+ let year=(fallback||today()).slice(0,4),hm=0,dates=[],sec='bets',gt=null,time='';
+ const t={groups:[],warn:[],id:headId(raw),cancelled:/CANCEL/i.test(raw),six:0};let g=null;
+ for(const ln of L.slice(0,5)){const m=ln.match(/^(\d{2})\.?(\d{2})\.?(\d{2})\s+(\d{2}):?(\d{2})/);if(m){year='20'+m[1];hm=+m[2];time=m[4]+':'+m[5];break}
+  const k=ln.match(/(\d{2}):(\d{2})/);if(k&&!time)time=k[1]+':'+k[2]}
+ for(const ln of L){
+  if(!ln)continue;let m;
+  if(m=ln.match(/GT\s*=\s*([\d.,]+)/i)||ln.match(/Total\s*\(\s*([\d.,]+)\s*\)/i)){gt=+m[1].replace(/,/g,'');sec='none';continue}
+  if(/6\s*\+\s*1\s*D|DRAGON|NINE|^(Points|GDP|FREE\s*JP)/i.test(ln)){sec='none';continue}
+  if(!dates.length&&(m=ln.match(/^(?:D:)?\d{1,2}\/\d{1,2}(?:\/\d{2})?(?:\s*[-,~]\s*\d{1,2}\/\d{1,2})*(?=\s|$)/))){
+   for(const x of m[0].replace(/^D:/,'').replace(/(\d{1,2}\/\d{1,2})\/\d{2}/,'$1').matchAll(/(\d{1,2})\/(\d{1,2})/g)){let y=+year;if(hm&&+x[2]<hm-6)y++;dates.push(y+'-'+pad(x[2])+'-'+pad(x[1]))}
+   continue}
+  if(m=ln.match(/^\*?\s*([MPKTSBWHE]{1,9})\s*(\*.*)?$/)){g={cos:[...new Set(m[1])].join(''),bets:[]};t.groups.push(g);sec='bets';continue}
+  if(sec==='bets'&&(m=ln.match(/^(\d{6})\s*=\s*([\d.]+)\s*\(6D\)/i))){t.six+=(+m[2])*((g&&g.cos.length)||1);if(!g){g={cos:'',bets:[],extra:[]};t.groups.push(g)}(g.extra=g.extra||[]).push(ln);continue}
+  if(sec==='bets'&&(m=ln.match(/^[\[(]?(\d{4})[\])]?\s*=\s*(.+)$/))){
+   const a=m[2],num=m[1];
+   const mode=/i\s*B(ox)?/i.test(a)?'ibox':/\bbox\b/i.test(a)?'box':'straight';
+   const get=(r1,r2)=>{const x=a.match(r1)||a.match(r2);return x?+x[1]:0};
+   const big=get(/(\d+(?:\.\d+)?)\s*B(?![a-z])/i,/(?:^|[\s(\-])B\s*(\d+(?:\.\d+)?)/);
+   const small=get(/(\d+(?:\.\d+)?)\s*S(?![a-z])/i,/(?:^|[\s(\-])S\s*(\d+(?:\.\d+)?)/);
+   const aa=get(/(\d+(?:\.\d+)?)\s*A1?(?![a-z])/i,/(?:^|[\s(\-])S?A\s*(\d+(?:\.\d+)?)/);
+   if(!g){g={cos:'',bets:[]};t.groups.push(g)}
+   g.bets.push({num,mode,big,small,a:aa});
+  }
+ }
+ t.dates=dates.length?dates:[fallback||today()];t.date=t.dates[0];t.gt=gt;t.time=time;
+ t.count=t.groups.reduce((s,g)=>s+g.bets.length,0);
+ t.dayCost=t.six+t.groups.reduce((s,g)=>s+g.bets.reduce((x,b)=>x+(b.big+b.small+b.a)*(b.mode==='box'?perms(b.num):1)*g.cos.length,0),0);
+ t.cost=t.dayCost*t.dates.length;
+ if(t.cancelled)t.warn.push('这张已取消，不算');
+ if(!t.id)t.warn.push('没有票头，可能是另一张票的一部分');
+ if(t.groups.some(g=>!g.cos&&g.bets.length))t.warn.push('有号码前面没有公司代号');
+ const seen={};for(const g of t.groups)for(const b of g.bets){const k=g.cos+b.num+b.big+b.small+b.a+b.mode;if(seen[k])t.warn.push(b.num+' 出现了两次');seen[k]=1}
+ if(gt!=null&&!t.cancelled&&Math.abs(gt-t.cost)>0.001)t.warn.push('算出来 '+rm(t.cost)+'，票上 GT '+rm(gt)+'，可能少了一部分');
+ if(gt==null&&!t.cancelled)t.warn.push('没有看到 GT，可能少了下半部');
+ if(!t.count&&!t.six)t.warn.push('没有读到号码');
+ if(t.six)t.warn.push('6D 只算下注，不对奖');
+ return t;
+}
+function fmtBet(b){const p=[b.big&&b.big+'B',b.small&&b.small+'S',b.a&&b.a+'A1'].filter(Boolean).join(' ')||'0B';return b.num+'='+p+(b.mode==='ibox'?' (IBox)':b.mode==='box'?' (Box)':'')}
+function rebuildRaw(raw,groups){
+ const L=String(raw||'').split(/\r?\n/);
+ const isCo=x=>/^\*?\s*[MPKTSBWHE]{1,9}\s*(\*.*)?$/.test(x.trim());
+ const isBet=x=>/^\[?\d{4}\]?\s*=|^\d{6}\s*=/.test(x.trim());
+ let i0=L.findIndex(x=>isCo(x)||isBet(x));if(i0<0)i0=L.length;
+ let i1=L.findIndex((x,i)=>i>=i0&&/GT\s*=|Total\s*\(|6\s*\+\s*1\s*D|DRAGON|NINE|^(Points|GDP|FREE\s*JP)/i.test(x.trim()));if(i1<0)i1=L.length;
+ const mid=[];for(const g of groups){if(!g.bets.length&&!(g.extra||[]).length)continue;mid.push('*'+g.cos);(g.extra||[]).forEach(x=>mid.push(x));g.bets.forEach(b=>mid.push(fmtBet(b)))}
+ return [...L.slice(0,i0),...mid,...L.slice(i1)].join('\n');
+}
+function mergeRaw(A0,B0){
+ let A=clean(A0),B=clean(B0);
+ const gtA=A.some(x=>/GT\s*=|Total\s*\(/i.test(x)),gtB=B.some(x=>/GT\s*=|Total\s*\(/i.test(x));
+ if(headId(B0)&&!headId(A0)||(gtA&&!gtB&&!headId(A0)===!headId(B0)))[A,B]=[B,A];
+ const k=x=>x.replace(/\s+/g,'');const a=A.map(k),b=B.map(k);
+ for(let i=0;i<=a.length-b.length;i++)if(b.every((x,j)=>a[i+j]===x))return A.join('\n');
+ for(let i=Math.max(0,a.length-b.length);i<a.length;i++){const n=a.length-i;if(a.slice(i).every((x,j)=>b[j]===x))return [...A,...B.slice(n)].join('\n')}
+ for(let i=0;i<a.length;i++){if(a.slice(i).every((x,j)=>b[j]===x))return [...A,...B.slice(a.length-i)].join('\n')}
+ const cut=A.findIndex(x=>/GT\s*=|Total\s*\(/i.test(x));
+ return (cut>=0?[...A.slice(0,cut),...B]:[...A,...B]).join('\n');
+}
+
+/* ---------- checking ---------- */
+function resArr(r,c){const x=r&&r[c];return x?{t:nums4(x.t),s:nums4(x.s),c:nums4(x.c)}:null}
+function check(t,ov,day){
+ const r=results[day];const out={wins:[],total:0,missing:new Set()};
+ if(t.cancelled)return out;
+ for(const g of t.groups)for(const c of g.cos){
+  const R=resArr(r,c);if(!R||!R.t.length){out.missing.add(c);continue}
+  for(const b of g.bets){
+   const p=perms(b.num),unit=b.mode==='ibox'?1/p:1;
+   const hit=x=>b.mode==='straight'?x===b.num:srt(x)===srt(b.num);
+   const add=(tier,res,amt)=>{if(amt<=0)return;const key=day+'|'+b.num+'|'+c+'|'+tier+'|'+res;const o=ov&&ov[key];const v=o!=null?o:r2(amt);out.wins.push({key,num:b.num,c,tier,res,calc:r2(amt),amt:v,ov:o!=null});out.total+=v};
+   R.t.forEach((x,i)=>{if(i<3&&hit(x))add(TN[i],x,b.big*unit*[rates.f[c]??2600,rates.b2,rates.b3][i]+b.small*unit*[rates.s1,rates.s2,rates.s3][i]+(i===0?b.a*unit*rates.a:0))});
+   R.s.forEach(x=>{if(hit(x))add('特别奖',x,b.big*unit*rates.sp)});
+   R.c.forEach(x=>{if(hit(x))add('安慰奖',x,b.big*unit*rates.co)});
+  }
+ }
+ return out;
+}
+const calc=(d,day)=>{const t=parseTicket(d.raw,d.date);day=day||t.date;const r=check(t,d.ov,day);const n=t.dates.length;const stake=t.cancelled?0:(d.stake!=null?d.stake/n:t.dayCost);return{t,r,stake,net:r.total-stake,day}};
+
+/* ---------- tabs ---------- */
+let tab='tk';
+function show(x){tab=x;document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===x));document.querySelectorAll('.pane').forEach(p=>p.hidden=p.id!=='p-'+x);if(x==='res')renderRes()}
+document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)show(b.dataset.tab)});
+
+/* ---------- render ---------- */
+function dayTickets(day){return tickets.filter(d=>parseTicket(d.raw,d.date).dates.includes(day)).map(d=>({d,...calc(d,day)}))}
+function render(){
+ const day=$('day').value,list=dayTickets(day);
+ let st=0,wn=0,pend=0;list.forEach(x=>{st+=x.stake;wn+=x.r.total;if(x.r.missing.size)pend++});
+ const net=wn-st;
+ $('sStake').textContent=rm(st);$('sWin').textContent=rm(wn);
+ $('sNet').textContent=(net>=0?'+':'−')+rm(Math.abs(net));
+ $('sNetBox').className='net '+(list.length?(net>=0?'pos':'neg'):'');
+ $('sNote').textContent=!list.length?'这天还没有票，按「＋ 加票」。':pend?`${list.length} 张票，${pend} 张还缺成绩，到「成绩」去填。`:`${list.length} 张票，全部对好了。`;
+ renderTickets(list);renderHist();
+}
+function renderTickets(list){
+ const box=$('tickets');
+ if(document.activeElement&&box.contains(document.activeElement)&&/INPUT|SELECT/.test(document.activeElement.tagName))return;
+ const open=new Set([...box.querySelectorAll('details.tk[open]')].map(e=>e.dataset.id));
+ if(!list.length){box.innerHTML='<p class="muted">这天还没有票。按上面的「＋ 加票」。</p>';return}
+ box.innerHTML=list.map((x,i)=>{
+  const {d,t,r,stake,net}=x;const cos=t.groups.map(g=>g.cos).filter(Boolean).join(' / ');
+  if(d.edited){t.warn=t.warn.filter(w=>!/GT/.test(w));t.warn.push('号码或价钱手动改过')}
+  const dup=t.id&&tickets.some(o=>o.id!==d.id&&headId(o.raw)===t.id);const prob=dup||t.warn.some(w=>!/6D 只算|已取消|手动改过/.test(w));
+  const wins=r.wins.length?`<table class="wt"><thead><tr><th>号码</th><th>公司 · 奖</th><th class="n">金额 RM</th></tr></thead><tbody>${r.wins.map(w=>`<tr><td><b>${esc(w.num)}</b><div class="muted">开 ${esc(w.res)}</div></td><td>${esc(CO[w.c])}<div class="muted">${esc(w.tier)}</div></td><td class="n"><input inputmode="decimal" data-ov="${esc(w.key)}" value="${w.amt}" aria-label="${esc(w.num)} 金额">${w.ov?`<div class="ov">已改（原本 ${w.calc}）<button class="ghost small" data-reset="${esc(w.key)}">还原</button></div>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">没有中。</p>';
+  return `<details class="tk" data-id="${esc(d.id)}"${open.has(d.id)?' open':''}>
+  <summary${t.cancelled?' style="opacity:.55"':''}><span class="t1">第 ${i+1} 张${t.time?' · '+esc(t.time):''}${t.id?' <span class="muted">#'+esc(t.id)+'</span>':''}${t.cancelled?' · 已取消':''}${prob?' <span class="bad">· 要检查</span>':''}</span>
+   <span class="amt ${r.total>0?'win':''}">${rm(r.total)}<small>中奖</small></span>
+   <span class="t2">${esc(cos||'—')} · ${t.count} 个号码${t.dates.length>1?' · 连 '+t.dates.length+' 天':''} · 下注 ${rm(stake)} · <span class="${net>=0?'win':'bad'}">${net>=0?'赢':'亏'} ${rm(Math.abs(net))}</span>${r.missing.size?' · 缺成绩':''}</span></summary>
+  <div class="body">
+   ${t.warn.length||dup?'<p class="warn">'+[...(dup?['跟另一张是同一个票号，可能是同一张票分开上传']:[]),...t.warn].map(esc).join('；')+'</p>':''}
+   ${dup?'<div class="row" style="margin-top:8px"><button class="small" data-act="mergedup">把同票号的合成一张</button></div>':''}
+   ${!t.id&&!dup?'<div class="row" style="margin-top:8px"><button class="small" data-act="mergeprev">并到上一张</button></div>':''}
+   ${r.missing.size?`<p class="muted">还没有成绩：${[...r.missing].map(c=>esc(CO[c])).join('、')}</p>`:''}
+   <div class="blk"><h4>截图</h4><div class="shots">${(d.imgs||[]).map(id=>`<img src="${esc(__imgUrl(id))}" alt="票的截图" data-big loading="lazy">`).join('')||'<span class="muted">这张没有存截图</span>'}</div>
+    ${assets?'<button class="ghost small" data-act="addimg" style="margin-top:8px">＋ 加截图</button>':''}</div>
+   <div class="blk"><h4>中奖</h4>${wins}</div>
+   <div class="blk"><h4>下注金额</h4><div class="stk"><input inputmode="decimal" data-stake value="${r2(d.stake!=null?d.stake:t.cost)}" aria-label="下注金额">${t.dates.length>1?`<span class="muted">整张，分 ${t.dates.length} 天算</span>`:''}${d.stake!=null?`<span class="ov muted">已改（算出来 ${rm(t.cost)}）</span><button class="ghost small" data-stakereset>还原</button>`:'<span class="muted">按票算的</span>'}</div></div>
+   <details class="blk"><summary>改号码和价钱</summary>${t.groups.map((g,gi)=>`<div class="be" data-g="${gi}">
+     <label class="muted">公司代号 <input class="co-in" value="${esc(g.cos)}" aria-label="公司代号"></label>
+     <table><thead><tr><th>号码</th><th>Big</th><th>Small</th><th>A</th><th>方式</th><th></th></tr></thead><tbody>${g.bets.map(betRow).join('')}</tbody></table>
+     <button class="ghost small" data-act="addrow">＋ 加号码</button></div>`).join('')}
+    <div class="row" style="margin-top:10px"><button class="small" data-act="savebets">保存号码和价钱</button></div></details>
+   <details class="blk"><summary>改票的文字</summary><textarea id="ed-${esc(d.id)}" rows="10" style="margin-top:8px">${esc(d.raw)}</textarea>
+    <div class="row" style="margin-top:8px"><button class="small" data-act="save">保存</button><button class="ghost small" data-act="del">删除这张</button>${t.id||dup?'<button class="ghost small" data-act="mergeprev">并到上一张</button>':''}</div></details>
+  </div></details>`}).join('');
+}
+function betRow(b){b=b||{num:'',big:0,small:0,a:0,mode:'straight'};return `<tr><td><input class="b-num" inputmode="numeric" maxlength="4" value="${esc(b.num)}" aria-label="号码"></td><td><input class="b-big" inputmode="decimal" value="${b.big||''}" aria-label="Big"></td><td><input class="b-small" inputmode="decimal" value="${b.small||''}" aria-label="Small"></td><td><input class="b-a" inputmode="decimal" value="${b.a||''}" aria-label="A"></td><td><select class="b-mode" aria-label="方式">${['straight','ibox','box'].map(m=>`<option value="${m}"${b.mode===m?' selected':''}>${{straight:'直买',ibox:'iBox',box:'Box'}[m]}</option>`).join('')}</select></td><td><button class="ghost small" data-act="rmrow" aria-label="删掉这个号码">✕</button></td></tr>`}
+function codesFor(day){const s=new Set();dayTickets(day).forEach(x=>x.t.groups.forEach(g=>[...g.cos].forEach(c=>s.add(c))));return s}
+let resDirty=false;
+function renderRes(){
+ if(resDirty)return;
+ const day=$('day').value,r=results[day]||{},need=codesFor(day);
+ const list=ORDER.filter(c=>need.has(c)||r[c]),rest=ORDER.filter(c=>!list.includes(c));
+ const card=(c,open)=>{const x=r[c]||{};const ok=nums4(x.t).length===3;return `<details class="co"${open?' open':''}><summary><span>${esc(CO[c])}（${c}）</span><span class="${ok?'win':'muted'}">${ok?'已有成绩':'还没填'}</span></summary><div class="in">
+  <label for="r-${c}-t">头 / 二 / 三奖</label><input id="r-${c}-t" inputmode="numeric" value="${esc(x.t||'')}">
+  <label for="r-${c}-s">特别奖</label><textarea id="r-${c}-s">${esc(x.s||'')}</textarea>
+  <label for="r-${c}-c">安慰奖</label><textarea id="r-${c}-c">${esc(x.c||'')}</textarea></div></details>`};
+ $('resGrid').innerHTML=(list.length?list.map(c=>card(c,!nums4((r[c]||{}).t).length)).join(''):'<p class="muted">这天还没有票。</p>')+(rest.length?`<details style="margin-top:8px"><summary class="muted">其他公司</summary>${rest.map(c=>card(c,false)).join('')}</details>`:'');
+}
+function renderHist(){
+ const by={};tickets.forEach(d=>{const t=parseTicket(d.raw,d.date);t.dates.forEach(day=>{const x=calc(d,day);const o=by[day]||(by[day]={s:0,w:0,n:0});o.s+=x.stake;o.w+=x.r.total;o.n++})});
+ const ks=Object.keys(by).sort().reverse();let S=0,W=0;
+ $('hist').innerHTML=ks.length?ks.map(k=>{const o=by[k],n=o.w-o.s;S+=o.s;W+=o.w;return `<tr><td><a href="#" data-day="${esc(k)}">${esc(k.slice(5).replace('-','/'))}</a> <span class="muted">${o.n} 张</span></td><td class="n">${rm(o.s)}</td><td class="n">${rm(o.w)}</td><td class="n ${n>=0?'win':'bad'}">${n>=0?'+':'−'}${rm(Math.abs(n))}</td></tr>`}).join(''):'<tr><td colspan="4" class="muted">还没有记录</td></tr>';
+ const N=W-S;$('histTot').innerHTML=ks.length?`<tr><th>总共</th><th class="n">${rm(S)}</th><th class="n">${rm(W)}</th><th class="n ${N>=0?'win':'bad'}">${N>=0?'+':'−'}${rm(Math.abs(N))}</th></tr>`:'';
+}
+function renderRates(){
+ const f=ORDER.map(c=>[`f_${c}`,`${CO[c]} 头奖`,rates.f[c]??2600]);
+ const o=[['b2','二奖',rates.b2],['b3','三奖',rates.b3],['sp','特别奖',rates.sp],['co','安慰奖',rates.co],['s1','Small 头奖',rates.s1],['s2','Small 二奖',rates.s2],['s3','Small 三奖',rates.s3],['a','A 头奖',rates.a]];
+ $('rates').innerHTML=[...f,...o].map(([k,l,v])=>`<div><label for="rt-${k}">${esc(l)}</label><input id="rt-${k}" inputmode="decimal" value="${esc(v)}"></div>`).join('');
+}
+
+/* ---------- ticket edits ---------- */
+const box=$('tickets');
+async function upd(id,data){if(!db)return;const d=tickets.find(x=>x.id===id);if(!d)return;const {id:_,...rest}=d;try{await db.doc('tickets/'+id).set({...rest,...data})}catch(e){alertMsg('保存失败，请再试')}}
+function alertMsg(m){$('sNote').textContent=m}
+box.addEventListener('change',e=>{
+ const tk=e.target.closest('.tk');if(!tk)return;const id=tk.dataset.id,d=tickets.find(x=>x.id===id);if(!d)return;
+ if(e.target.dataset.ov!=null){const v=parseFloat(e.target.value);const ov={...(d.ov||{})};if(isFinite(v))ov[e.target.dataset.ov]=v;else delete ov[e.target.dataset.ov];upd(id,{ov})}
+ if(e.target.hasAttribute('data-stake')){const v=parseFloat(e.target.value);upd(id,{stake:isFinite(v)?v:null})}
+});
+box.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT')e.target.blur()});
+box.addEventListener('focusout',e=>{if(e.target.tagName==='INPUT')setTimeout(render,50)});
+box.addEventListener('click',async e=>{
+ const tk=e.target.closest('.tk');if(!tk)return;const id=tk.dataset.id,d=tickets.find(x=>x.id===id);if(!d)return;
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.reset){const ov={...(d.ov||{})};delete ov[b.dataset.reset];upd(id,{ov})}
+ if(b.hasAttribute('data-stakereset'))upd(id,{stake:null});
+ if(b.dataset.act==='save'){const raw=$('ed-'+id).value;upd(id,{raw,date:parseTicket(raw,$('day').value).date})}
+ if(b.dataset.act==='addrow'){b.closest('.be').querySelector('tbody').insertAdjacentHTML('beforeend',betRow());b.closest('.be').querySelector('tbody tr:last-child input').focus();return}
+ if(b.dataset.act==='rmrow'){b.closest('tr').remove();return}
+ if(b.dataset.act==='savebets'){const t=parseTicket(d.raw,d.date);const groups=[...tk.querySelectorAll('.be')].map(be=>{const g0=t.groups[+be.dataset.g]||{};const cos=[...new Set(be.querySelector('.co-in').value.toUpperCase().replace(/[^MPTSBKWHE]/g,''))].join('');
+   const num=v=>{const x=parseFloat(v);return isFinite(x)&&x>0?x:0};
+   const bets=[...be.querySelectorAll('tbody tr')].map(tr=>({num:(tr.querySelector('.b-num').value.match(/\d{4}/)||[''])[0],big:num(tr.querySelector('.b-big').value),small:num(tr.querySelector('.b-small').value),a:num(tr.querySelector('.b-a').value),mode:tr.querySelector('.b-mode').value})).filter(x=>x.num);
+   return{cos,bets,extra:g0.extra||[]}});
+  const raw=rebuildRaw(d.raw,groups);b.disabled=true;await upd(id,{raw,edited:true});alertMsg('号码和价钱已保存，重新对过了');return}
+ if(b.dataset.act==='addimg'){addImgFor=id;$('addImgFile').click();return}
+ if(b.dataset.act==='mergeprev'||b.dataset.act==='mergedup'){
+  let into;if(b.dataset.act==='mergedup'){const id0=headId(d.raw);into=tickets.find(o=>o.id!==d.id&&headId(o.raw)===id0)}else{const i=tickets.findIndex(o=>o.id===id);into=tickets[i-1]}
+  if(!into){alertMsg('找不到上一张可以合并');return}
+  const raw=mergeRaw(into.raw,d.raw);const {id:_,...rest}=into;
+  try{await db.doc('tickets/'+into.id).set({...rest,raw,date:parseTicket(raw,into.date).date,imgs:[...(into.imgs||[]),...(d.imgs||[])]});await db.doc('tickets/'+id).delete();alertMsg('合并好了')}catch(err){alertMsg('合并失败')}
+  return}
+ if(b.dataset.act==='del'){if(b.dataset.sure!=='1'){b.dataset.sure='1';b.textContent='再按一次确定删除';setTimeout(()=>{b.dataset.sure='';b.textContent='删除这张'},4000);return}
+  try{await db.doc('tickets/'+id).delete()}catch(err){alertMsg('删除失败')}}
+});
+
+/* ---------- search ---------- */
+const BT={straight:'直买',ibox:'iBox',box:'Box'};
+function search(){
+ const q=$('q').value.replace(/\D/g,''),f=$('found');
+ if(q.length<3){f.hidden=true;$('tickets').hidden=false;return}
+ const out=[];
+ for(const d of tickets){const t=parseTicket(d.raw,d.date);
+  if(q.length>=5&&t.id.replace(/\D/g,'').includes(q)){for(const day of t.dates){const x=calc(d,day);out.push({d,t,day,x,line:'<b>单号 #'+esc(t.id)+'</b> · '+t.count+' 个号码 · '+esc(t.groups.map(g=>g.cos).filter(Boolean).join(' / ')),exact:true,win:x.r.total})}continue}
+  if(q.length!==4)continue;
+  for(const g of t.groups)for(const b of g.bets){const same=b.num===q,digit=srt(b.num)===srt(q);if(!same&&!digit)continue;
+   const amt=[b.big&&b.big+'B',b.small&&b.small+'S',b.a&&b.a+'A'].filter(Boolean).join(' ');
+   for(const day of t.dates){const x=calc(d,day);const w=x.r.wins.filter(w=>w.num===b.num);
+    out.push({d,t,day,x,exact:same,line:`<b>${esc(b.num)}</b> ${esc(amt)} ${esc(BT[b.mode])} · ${esc(g.cos||'—')}${same?'':' · 数字一样，顺序不同'}`,win:w.reduce((s,w)=>s+w.amt,0)})}}
+ }
+ out.sort((a,b)=>(b.exact?1:0)-(a.exact?1:0)||b.day.localeCompare(a.day));
+ $('tickets').hidden=true;f.hidden=false;
+ f.innerHTML=`<p class="muted">找到 ${out.length} 个${out.length?'，按一下去那张票':''}</p>`+out.slice(0,200).map((o,i)=>`<div class="fd" data-i="${i}" data-id="${esc(o.d.id)}" data-day="${esc(o.day)}" role="button" tabindex="0"><span>${o.line}</span><span class="r ${o.win>0?'win':''}">${o.win>0?rm(o.win):''}</span><span class="muted">${esc(o.day.slice(5).replace('-','/'))}${o.t.time?' '+esc(o.t.time):''}${o.t.id?' · #'+esc(o.t.id):''}${o.t.cancelled?' · 已取消':''}</span></div>`).join('');
+}
+$('q').addEventListener('input',search);
+function goTicket(id,day){$('q').value='';search();$('day').value=day;resDirty=false;render();
+ const e=document.querySelector(`.tk[data-id="${CSS.escape(id)}"]`);if(e){e.open=true;e.classList.add('hl');e.scrollIntoView({block:'center'});setTimeout(()=>e.classList.remove('hl'),2500)}}
+$('found').addEventListener('click',e=>{const c=e.target.closest('.fd');if(c)goTicket(c.dataset.id,c.dataset.day)});
+$('found').addEventListener('keydown',e=>{const c=e.target.closest('.fd');if(c&&(e.key==='Enter'||e.key===' ')){e.preventDefault();goTicket(c.dataset.id,c.dataset.day)}});
+
+/* ---------- add tickets ---------- */
+async function shrink(file){
+ if(file.size<600000)return file;
+ try{const bm=await createImageBitmap(file,{imageOrientation:'from-image'});const k=Math.min(1,2000/Math.max(bm.width,bm.height));
+  const c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(bm,0,0,c.width,c.height);
+  return await new Promise(r=>c.toBlob(b=>r(b||file),'image/jpeg',.82))}catch(e){return file}
+}
+const PROMPT='这是一张马来西亚 4D 马票的截图。把票上的文字一行一行照抄，保持原样（例如 "29/12"、"*MPTHE"、"9257=12B (IBox)"、"[9257]=B12(iB x24)"、"GT=1380"）。最上面的票头（例如 "261228 1837 (33013)"）一定要抄。如果截图只是票的一部分，就只抄看得到的部分。6+1D、FREE JP、Points 那些部分不用抄。只输出票上的文字，不要写任何说明。';
+/* each uploaded screenshot = one job: read -> merge -> auto save, with a visible status line */
+let jobs=[];
+const ST={pending:'等上半部',prep:'准备中',wait:'排队中',read:'读取中',ok:'读好了',saving:'保存中',saved:'已保存',merged:'已合并',dup:'已经有了',err:'读不到'};
+function jobLine(j,i){
+ const t=(j.finalRaw||j.raw)?parseTicket(j.finalRaw||j.raw,$('day').value):null;
+ const tag=j.state==='saved'||j.state==='merged'||j.state==='dup'?'win':j.state==='err'?'bad':'muted';
+ let info='';
+ if(t&&(j.state==='saved'||j.state==='merged'||j.state==='ok'||j.state==='saving'))info=`${t.id?'#'+esc(t.id)+' · ':''}${esc(t.dates.map(x=>x.slice(5).replace('-','/')).join('、'))} · ${t.count} 个号码 · ${rm(t.cost)}`;
+ if(j.state==='merged')info=`接到 ${esc(j.into||'上一张')} 后面`;
+ if(j.state==='dup')info=`${esc(j.into||'')} 已经在网页里，没有重复加`;
+ if(j.state==='err')info=esc(j.msg||'');
+ if(j.state==='read')info=esc(j.msg||'');
+ return `<div class="job">${j.url?`<img src="${esc(j.url)}" alt="截图 ${i+1}" data-big>`:'<span></span>'}<div><b>第 ${i+1} 张</b> <span class="${tag}">${ST[j.state]}</span><div class="muted">${info}</div>
+  ${j.state==='read'?`<div class="bar"><i style="width:${j.pct||5}%"></i></div>`:''}
+  ${j.state==='err'?`<div class="row" style="margin-top:6px"><button class="small" data-retry="${i}">再读一次</button><button class="ghost small" data-manual="${i}">自己打字</button></div>`:''}
+  ${t&&t.warn.filter(w=>!/6D 只算/.test(w)).length&&(j.state==='saved'||j.state==='ok')?'<div class="bad" style="font-size:13px">'+t.warn.filter(w=>!/6D 只算/.test(w)).map(esc).join('；')+'</div>':''}</div></div>`;
+}
+function renderJobs(){
+ const n={};jobs.forEach(j=>n[j.state]=(n[j.state]||0)+1);
+ const done=(n.saved||0)+(n.merged||0)+(n.dup||0);const busy=(n.prep||0)+(n.wait||0)+(n.read||0)+(n.ok||0)+(n.saving||0)+(n.pending||0);
+ $('readMsg').innerHTML=jobs.length?`共 ${jobs.length} 张截图：<span class="win">${done} 张处理好</span>${n.err?` · <span class="bad">${n.err} 张读不到</span>`:''}${busy?` · 还有 ${busy} 张在处理`:''}`:'';
+ $('drafts').innerHTML=jobs.map(jobLine).join('')+drafts.map((d,i)=>`<div class="draft"><div class="row" style="justify-content:space-between"><b>打字的票 ${i+1}</b><button class="ghost small" data-rm="${i}">移除</button></div><textarea data-draft="${i}" rows="8" style="margin-top:6px">${esc(d.raw)}</textarea></div>`).join('');
+ $('saveAll').hidden=!drafts.length;$('saveAll').textContent='保存打字的票';
+}
+const renderDrafts=renderJobs;
+$('drafts').addEventListener('click',e=>{
+ const r=e.target.closest('[data-retry]');if(r){const j=jobs[+r.dataset.retry];j.state='wait';j.tries=0;renderJobs();runJobs();return}
+ const m=e.target.closest('[data-manual]');if(m){const j=jobs[+m.dataset.manual];drafts.push({raw:'',imgs:j.blob?[j.blob]:[]});jobs.splice(+m.dataset.manual,1);renderJobs();return}
+ const x=e.target.closest('[data-rm]');if(x){drafts.splice(+x.dataset.rm,1);renderJobs()}});
+$('drafts').addEventListener('input',e=>{const i=e.target.dataset.draft;if(i!=null)drafts[i].raw=e.target.value});
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function readJob(j){
+ j.state='read';j.msg='正在辨识文字…';j.pct=15;renderJobs();
+ for(let k=0;k<3;k++){
+  try{const res=await sample(PROMPT,{images:[j.blob],modelTier:'default',onText:({text})=>{j.pct=Math.min(95,15+text.length/6);j.msg='正在辨识文字…';renderJobs()}});
+   j.raw=res.text.trim().replace(/^```\w*\n?|```$/g,'').trim();
+   if(!/\d{4}\]?\)?\s*=|GT\s*=|Total/i.test(j.raw))throw {message:'截图里没看到号码'};
+   j.state='ok';return}
+  catch(e){if(e&&e.code==='not_granted'){j.state='err';j.msg='没有允许 Claude 读图';return}
+   j.msg=e&&e.code==='rate_limited'?'太多张了，等一下自动再试…':'没读到，再试一次…';renderJobs();await sleep(e&&e.code==='rate_limited'?15000:2000);
+   if(k===2){j.state='err';j.msg='读了 3 次都读不到：'+((e&&e.message)||'')}}
+ }
+}
+let running=false;
+async function runJobs(){
+ if(running)return;running=true;
+ const worker=async()=>{for(;;){const j=jobs.find(x=>x.state==='wait');if(!j)return;await readJob(j);await flush()}};
+ await Promise.all([worker(),worker()]);
+ running=false;await flush();renderJobs();
+ if(jobs.some(j=>j.state==='wait'))runJobs();
+}
+const hasGT=r=>/GT\s*=|Total\s*\(/i.test(r||'');
+function ov(top,bot){const a=clean(top).map(x=>x.replace(/\s+/g,'')),b=clean(bot).map(x=>x.replace(/\s+/g,''));let best=0;
+ for(let k=1;k<=Math.min(a.length,b.length);k++){let ok=true;for(let i=0;i<k;i++)if(a[a.length-k+i]!==b[i]){ok=false;break}if(ok)best=k}return best}
+const busy=x=>x&&['prep','wait','read'].includes(x.state);
+let flushing=false,again=false;
+async function flush(){if(flushing){again=true;return}flushing=true;try{do{again=false;await flushOnce()}while(again)}finally{flushing=false}}
+const upBlobs=async list=>{const ids=[];if(assets)for(const x of list){if(!x||!x.blob)continue;try{ids.push((await assets.upload(x.blob)).id)}catch(e){}}return ids};
+async function saveOne(j){
+ j.state='saving';renderJobs();
+ const t=parseTicket(j.raw,$('day').value);
+ const old=t.id?tickets.find(o=>headId(o.raw)===t.id):null;
+ const all=[j,...(j.extra||[])];
+ if(old){
+  const raw=mergeRaw(old.raw,j.raw);const same=clean(raw).join('').replace(/\s+/g,'')===clean(old.raw).join('').replace(/\s+/g,'');
+  if(!same||!(old.imgs||[]).length){const ids=await upBlobs(all);const imgs=[...(old.imgs||[]),...ids];const {id:_,...rest}=old;
+   await db.doc('tickets/'+old.id).set({...rest,raw,date:parseTicket(raw,old.date).date,imgs});Object.assign(old,{raw,imgs})}
+  j.state=same?'dup':'merged';j.into='#'+t.id;j.saved=old.id;j.finalRaw=raw;
+ }else{
+  const ids=await upBlobs(all);const id='t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  const doc={raw:j.raw,date:t.date,created:Date.now(),imgs:ids};await db.doc('tickets/'+id).set(doc);tickets.push({id,...doc});
+  j.state='saved';j.saved=id;j.finalRaw=j.raw;
+ }
+ (j.extra||[]).forEach(x=>{x.state='merged';x.into=t.id?'#'+t.id:'上一张';x.saved=j.saved;x.finalRaw=j.finalRaw});
+}
+async function flushOnce(){
+ if(!db)return;
+ for(let i=0;i<jobs.length;i++){
+  const j=jobs[i];if(busy(j))break;if(j.state!=='ok')continue;
+  const N=jobs[i+1];if(busy(N))break;
+  try{
+   if(!headId(j.raw)){
+    let P=null;for(let k=i-1;k>=0;k--){if(jobs[k].saved){P=jobs[k];break}if(jobs[k].state==='ok'){break}}
+    const Nok=N&&N.state==='ok'&&!N.host?N:null;
+    const sP=P?ov(P.finalRaw,j.raw):0,sN=Nok?ov(Nok.raw,j.raw):0;
+    let pick=null;
+    if(sN>sP)pick='N';else if(sP>sN)pick='P';
+    else if(Nok&&headId(Nok.raw)&&!hasGT(Nok.raw)&&hasGT(j.raw))pick='N';
+    else if(P&&!hasGT(P.finalRaw))pick='P';else if(Nok&&!hasGT(Nok.raw))pick='N';else if(P)pick='P';else if(Nok)pick='N';
+    if(pick==='N'){Nok.raw=mergeRaw(Nok.raw,j.raw);(Nok.extra=Nok.extra||[]).push(j);j.host=Nok;j.state='pending';continue}
+    if(pick==='P'){const d=tickets.find(o=>o.id===P.saved);if(d){j.state='saving';renderJobs();const raw=mergeRaw(d.raw,j.raw);const ids=await upBlobs([j]);const {id:_,...rest}=d;
+      await db.doc('tickets/'+d.id).set({...rest,raw,date:parseTicket(raw,d.date).date,imgs:[...(d.imgs||[]),...ids]});Object.assign(d,{raw,imgs:[...(d.imgs||[]),...ids]});
+      P.finalRaw=raw;const hid=headId(raw);j.state='merged';j.into=hid?'#'+hid:'上一张';j.saved=d.id;j.finalRaw=raw;renderJobs();continue}}
+   }
+   await saveOne(j);
+  }catch(e){j.state='err';j.msg='保存失败：'+((e&&e.message)||'')}
+  renderJobs();
+ }
+ const first=jobs.find(j=>j.raw&&(j.state==='saved'||j.state==='merged'));
+ if(first&&!jobs.some(busy)){const d0=parseTicket(first.finalRaw||first.raw,$('day').value).date;if(d0!==$('day').value){$('day').value=d0;resDirty=false}render()}
+}
+async function readImages(files){
+ if(!files.length)return;
+ if(!sample){$('readMsg').textContent='这里现在不能读图片，请用「直接贴文字」。';return}
+ show('add');
+ const mine=files.map(f=>({state:'prep',file:f,url:''}));jobs.push(...mine);renderJobs();
+ for(const j of mine){try{j.blob=await shrink(j.file)}catch(e){j.blob=j.file}try{j.url=URL.createObjectURL(j.blob)}catch(e){}j.state='wait';renderJobs();if(!running)runJobs()}
+}
+const drop=$('drop');
+['dragover','dragenter'].forEach(x=>drop.addEventListener(x,e=>{e.preventDefault();drop.classList.add('on')}));
+['dragleave','drop'].forEach(x=>drop.addEventListener(x,()=>drop.classList.remove('on')));
+drop.addEventListener('drop',e=>{e.preventDefault();readImages([...e.dataTransfer.files].filter(f=>f.type.startsWith('image/')))});
+$('file').addEventListener('change',e=>{readImages([...e.target.files]);e.target.value=''});
+$('addPaste').onclick=()=>{const parts=$('paste').value.split(/^\s*={3,}\s*$/m).map(s=>s.trim()).filter(Boolean);parts.forEach(p=>drafts.push({raw:p}));$('paste').value='';renderJobs()};
+$('saveAll').onclick=async()=>{
+ if(!db){$('readMsg').textContent='还没连上资料库，请稍后再试。';return}
+ const ok=drafts.filter(d=>d.raw.trim());if(!ok.length)return;const b=$('saveAll');b.disabled=true;
+ try{for(const d of ok){let imgs=[];if(assets)for(const bl of (d.imgs||[])){try{imgs.push((await assets.upload(bl)).id)}catch(e){}}
+   const t=parseTicket(d.raw,$('day').value);const old=t.id&&tickets.find(o=>headId(o.raw)===t.id);
+   if(old){const raw=mergeRaw(old.raw,d.raw);const {id:_,...rest}=old;await db.doc('tickets/'+old.id).set({...rest,raw,imgs:[...(old.imgs||[]),...imgs]})}
+   else{const id='t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);await db.doc('tickets/'+id).set({raw:d.raw,date:t.date,created:Date.now(),imgs})}}
+  drafts=[];renderJobs();$('readMsg').textContent=`保存了 ${ok.length} 张打字的票。`;render();
+ }catch(e){$('readMsg').textContent='保存失败：'+(e.message||e)}
+ b.disabled=false;
+};
+
+/* ---------- results ---------- */
+$('resGrid').addEventListener('input',()=>{resDirty=true;$('resMsg').textContent='有改过，记得按「保存成绩」。'});
+$('saveRes').onclick=async()=>{
+ if(!db)return;const day=$('day').value,o={...(results[day]||{})};
+ for(const c of ORDER){const el=$('r-'+c+'-t');if(!el)continue;const t=nums4(el.value),s=nums4($('r-'+c+'-s').value),cc=nums4($('r-'+c+'-c').value);
+  if(t.length||s.length||cc.length)o[c]={t:t.join(' '),s:s.join(' '),c:cc.join(' ')};else delete o[c]}
+ try{await db.doc('results/'+day).set(o);resDirty=false;$('resMsg').textContent='保存好了，票已经重新对过。';renderRes();render()}catch(e){$('resMsg').textContent='保存失败：'+(e.message||e)}
+};
+$('fetchRes').onclick=async()=>{
+ const day=$('day').value,codes=[...codesFor(day)];
+ if(!codes.length){$('resMsg').textContent='这天还没有票，不知道要找哪家。';return}
+ const b=$('fetchRes');b.disabled=true;$('resMsg').textContent='正在去成绩网站抓…';
+ try{
+  const v=await window.__fetchResults(day,codes);const r=v&&v.results||{};let n=0;
+  resDirty=false;renderRes();
+  for(const c of ORDER){const x=r[c];const el=$('r-'+c+'-t');if(!x||!el)continue;
+   el.value=nums4((x.t||[]).join(' ')).join(' ');$('r-'+c+'-s').value=nums4((x.s||[]).join(' ')).join(' ');$('r-'+c+'-c').value=nums4((x.c||[]).join(' ')).join(' ');el.closest('details').open=true;n++}
+  resDirty=n>0;
+  const src=(v&&v.sources||[]).filter(u=>/^https:\/\//.test(u)).slice(0,4);
+  $('resSrc').innerHTML=src.length?'来源：'+src.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u.replace(/^https:\/\//,'').slice(0,40))}</a>`).join('、'):'';
+  const miss=codes.filter(c=>!r[c]);
+  $('resMsg').textContent=n?`抓到 ${n} 家，已经填好${miss.length?'（'+miss.map(c=>CO[c]).join('、')+' 没抓到，请自己填）':''}。一定要对一下，没问题再按「保存成绩」。`:'没抓到，可能还没开彩，或者网站改版了，请自己填。';
+ }catch(e){$('resMsg').textContent='没抓到：'+((e&&e.message)||'')}
+ b.disabled=false;
+};
+
+/* ---------- rates ---------- */
+$('saveRates').onclick=async()=>{
+ const g=k=>{const v=parseFloat($('rt-'+k).value);return isFinite(v)?v:0};
+ const n={f:{}};ORDER.forEach(c=>n.f[c]=g('f_'+c));['b2','b3','sp','co','s1','s2','s3','a'].forEach(k=>n[k]=g(k));
+ rates=n;render();
+ if(db){try{await db.doc('settings/rates').set(n);$('rateMsg').textContent='保存好了，金额已重新算。'}catch(e){$('rateMsg').textContent='保存失败'}}
+};
+
+$('importFile').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f||!db)return;
+ try{const j=JSON.parse(await f.text());let n=0;const ids=new Set(tickets.map(t=>headId(t.raw)).filter(Boolean));
+  for(const [id,d] of Object.entries(j.tickets||{})){if(!d||typeof d.raw!=='string')continue;const hid=headId(d.raw);if(hid&&ids.has(hid))continue;await db.doc('tickets/'+id).set({raw:d.raw,date:d.date||'',created:d.created||Date.now(),imgs:[],...(d.ov?{ov:d.ov}:{}),...(d.stake!=null?{stake:d.stake}:{}),...(d.edited?{edited:true}:{})});n++;$('importMsg').textContent='导入中… '+n}
+  for(const [id,d] of Object.entries(j.results||{}))if(/^\d{4}-\d{2}-\d{2}$/.test(id)&&!results[id])await db.doc('results/'+id).set(d);
+  if(j.settings&&j.settings.rates)await db.doc('settings/rates').set(j.settings.rates);
+  $('importMsg').textContent=`导入好了：${n} 张票（已经有的单号跳过）`;render()}
+ catch(err){$('importMsg').textContent='导入失败：'+(err.message||err)}});
+
+/* ---------- misc ---------- */
+$('day').addEventListener('change',()=>{resDirty=false;$('resSrc').textContent='';render();if(tab==='res')renderRes()});
+$('hist').addEventListener('click',e=>{const a=e.target.closest('a[data-day]');if(!a)return;e.preventDefault();$('day').value=a.dataset.day;resDirty=false;render();show('tk');scrollTo({top:0})});
+
+addEventListener('beforeunload',e=>{if(jobs.some(j=>['prep','wait','read','ok','saving','pending'].includes(j.state))){e.preventDefault();e.returnValue=''}});
+addEventListener('error',e=>{const m=$('readMsg');if(m)m.textContent='出错了：'+(e.message||'')});addEventListener('unhandledrejection',e=>{const m=$('readMsg');if(m)m.textContent='出错了：'+((e.reason&&e.reason.message)||e.reason||'')});
+const hot=window.claude?.hot;hot?.snapshot?.(()=>({drafts:drafts.map(d=>({raw:d.raw})),paste:$('paste').value,tab}));
+const boot=(h)=>{if(h&&Array.isArray(h.drafts)){drafts=h.drafts.filter(d=>d&&typeof d.raw==='string');renderJobs()}if(h&&typeof h.paste==='string')$('paste').value=h.paste;if(h&&h.tab&&$('p-'+h.tab))show(h.tab)};
+hot?.ready?hot.ready(boot):boot(hot?.data??{});
+renderRates();render();
+(async()=>{
+ const tm=setTimeout(()=>{if(!db)$('tickets').innerHTML='<p class="muted">连不上资料库，请确认已登录 claude.ai。</p>'},10000);
+ db=await claude.use('db');clearTimeout(tm);
+ if(!db){$('tickets').innerHTML='<p class="muted">连不上资料库，票没办法保存。请登录 claude.ai 再打开。</p>';return}
+ db.collection('tickets').onSnapshot(s=>{tickets=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.created||0)-(b.created||0));render();search();if(tab==='res')renderRes()},()=>{$('tickets').innerHTML='<p class="muted">读不到票。</p>'});
+ db.collection('results').onSnapshot(s=>{const o={};s.docs.forEach(d=>o[d.id]=d.data());results=o;render();if(tab==='res')renderRes()});
+ db.doc('settings/rates').onSnapshot(s=>{if(s.exists){const d=s.data();rates={...structuredClone(DEF),...d,f:{...DEF.f,...(d.f||{})}};renderRates();render()}});
+})();
+(async()=>{sample=await claude.use('sample')})();
+(async()=>{assets=await claude.use('assets');if(assets)render()})();
+document.addEventListener('click',e=>{const im=e.target.closest('img[data-big]');if(!im)return;$('lbImg').src=im.src;$('lb').hidden=false;$('lbX').focus()});
+const closeLb=()=>{$('lb').hidden=true;$('lbImg').removeAttribute('src')};
+$('lbX').onclick=closeLb;$('lb').addEventListener('click',e=>{if(e.target.id==='lb')closeLb()});addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('lb').hidden)closeLb()});
+$('addImgFile').addEventListener('change',async e=>{const files=[...e.target.files];e.target.value='';const id=addImgFor;const d=tickets.find(x=>x.id===id);if(!d||!assets||!files.length)return;
+ alertMsg('正在上传截图…');const ids=[];for(const f of files){try{const r=await assets.upload(await shrink(f));ids.push(r.id)}catch(err){alertMsg('上传失败：'+(err.message||''))}}
+ if(ids.length){await upd(id,{imgs:[...(d.imgs||[]),...ids]});alertMsg('截图加好了')}});
+}
+</script>
+</body>
+</html>
