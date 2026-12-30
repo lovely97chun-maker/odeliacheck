@@ -89,23 +89,23 @@ function htmlToText(h) {
     .replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
 }
 function extract(text, codes) {
-  // find the first position of each company's label, then read 4-digit numbers until the next label
-  const marks = [];
-  for (const [c, res] of Object.entries(NAMES)) {
-    let best = -1;
-    for (const re of res) { const m = text.search(re); if (m >= 0 && (best < 0 || m < best)) best = m; }
-    if (best >= 0) marks.push({ c, at: best });
+  // every place a company name appears (menus too), in page order
+  const hits = [];
+  for (const [c, res] of Object.entries(NAMES)) for (const re of res) {
+    const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
+    let m; while ((m = g.exec(text))) hits.push({ c, at: m.index, end: m.index + m[0].length });
   }
-  marks.sort((a, b) => a.at - b.at);
+  hits.sort((a, b) => a.at - b.at);
+  const clean = seg => seg.replace(/\d{1,4}\s*\/\s*\d{1,4}(\s*\/\s*\d{2,4})?/g, ' ')
+    .replace(/\d{1,3}(,\d{3})+(\.\d+)?/g, ' ').replace(/\b\d{5,}\b/g, ' ');
   const out = {};
-  marks.forEach((m, i) => {
-    if (!codes.includes(m.c)) return;
-    let seg = text.slice(m.at, i + 1 < marks.length ? marks[i + 1].at : m.at + 3000);
-    seg = seg.replace(/\d{1,4}\s*\/\s*\d{1,4}(\s*\/\s*\d{2,4})?/g, ' ') // dates and draw numbers like 3647/2026
-             .replace(/\d{1,3}(,\d{3})+(\.\d+)?/g, ' ')                // money
-             .replace(/\b\d{5,}\b/g, ' ');                              // 5D / 6D / ids
-    const nums = (seg.match(/(?<![\d.])\d{4}(?![\d.])/g) || []);
-    if (nums.length >= 23) out[m.c] = { t: nums.slice(0, 3), s: nums.slice(3, 13), c: nums.slice(13, 23) };
+  hits.forEach((h, i) => {
+    if (!codes.includes(h.c) || out[h.c]) return;
+    let j = i + 1; while (j < hits.length && hits[j].c === h.c) j++;   // "Grand Dragon Grand Dragon" counts as one
+    const seg = text.slice(h.end, j < hits.length ? hits[j].at : h.end + 3000);
+    if (!/1st|prize|首|頭|头/i.test(seg)) return;                       // skip menu links
+    const nums = clean(seg).match(/(?<![\d.])\d{4}(?![\d.])/g) || [];
+    if (nums.length >= 23) out[h.c] = { t: nums.slice(0, 3), s: nums.slice(3, 13), c: nums.slice(13, 23) };
   });
   return out;
 }
