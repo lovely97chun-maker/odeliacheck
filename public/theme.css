@@ -1,0 +1,72 @@
+/* 发财对奖簿 — 红金主题：像一张马票 */
+:root{
+  --red:#c8102e;--red2:#9e0b23;--gold:#f6c343;--gold2:#b8860b;
+  --bg:light-dark(#fbf7f2,#160b0d);--ink:light-dark(#1d1012,#f6ece9);--mute:light-dark(#7a6a66,#b9a5a0);
+  --line:light-dark(#ecdfd6,#3a2226);--card:light-dark(#ffffff,#22121555);--paper:light-dark(#ffffff,#1f1013);
+  --win:light-dark(#0b7a3b,#7fe3a8);--bad:light-dark(#c8102e,#ff8a8a);
+}
+:root body{background:var(--bg);font-family:Inter,"Noto Sans SC",system-ui,sans-serif}
+:root h1{font-family:"ZCOOL QingKe HuangYou","Noto Sans SC",sans-serif;font-weight:400;letter-spacing:.02em}
+:root .big,:root .mono,:root .tk .amt,:root .ball{font-family:"Space Grotesk","Noto Sans SC",sans-serif;font-variant-numeric:tabular-nums}
+:root button{border-radius:12px;border-color:var(--red);background:var(--red);color:#fff}
+:root button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+:root button.ghost:hover{border-color:var(--red);color:var(--red)}
+:root input,:root textarea,:root select{background:var(--paper);border-color:var(--line)}
+:root input:focus,:root textarea:focus{border-color:var(--red)}
+:root :focus-visible{outline-color:var(--gold)}
+
+/* ---------- header: red ticket ---------- */
+:root .top{position:relative;background:radial-gradient(120% 140% at 100% 0%,#e0263f 0%,var(--red) 45%,var(--red2) 100%);color:#fff;overflow:hidden}
+:root .top::before{content:"4D";position:absolute;right:-14px;top:-34px;font:700 190px/1 "Space Grotesk",sans-serif;color:rgba(255,255,255,.07);pointer-events:none}
+:root .top::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:14px;background:radial-gradient(circle at 10px 14px,var(--bg) 7px,transparent 7.5px) 0 0/20px 14px repeat-x}
+:root .top .wrap{position:relative;padding-top:22px;padding-bottom:30px}
+:root .top h1{font-size:44px;line-height:1;color:var(--gold);text-shadow:0 2px 0 rgba(0,0,0,.18)}
+:root .top .head label{color:#ffe9ec}
+:root .top input{background:rgba(255,255,255,.95);border:0;border-radius:999px;padding:8px 14px;color:#1d1012;font-weight:600}
+:root .sum{gap:10px;margin-top:18px}
+:root .sum div{background:#fff;border-radius:16px;padding:12px 14px;box-shadow:0 6px 18px rgba(80,0,10,.18)}
+:root .sum small{color:#8a6f6a;font-weight:600}
+:root .sum .big{font-size:clamp(15px,4.2vw,30px);letter-spacing:-.02em;color:#1d1012;margin-top:6px;white-space:nowrap}
+:root .sum .net{background:linear-gradient(160deg,#fff6d8,#fff)}
+:root .sum .net.pos .big{color:#0b7a3b}:root .sum .net.neg .big{color:var(--red)}
+:root .sumnote{color:#ffe9ec;font-size:14px;margin-top:12px}
+@media(max-width:520px){:root .top h1{font-size:34px}:root .sum{gap:8px}:root .sum div{padding:10px 9px}}
+
+/* ---------- tabs ---------- */
+:root .tabs{background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+:root .tabs button{color:var(--ink);background:transparent;border:0;font-weight:700}
+:root .tabs button[aria-selected=true]{background:var(--red);color:#fff;box-shadow:0 3px 10px rgba(200,16,46,.3)}
+
+/* ---------- tickets: stubs with a perforated edge ---------- */
+:root .srch input{border-radius:999px;padding-left:44px;background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='20' height='20' fill='none' stroke='%23a08a85' stroke-width='2'%3E%3Ccircle cx='8.5' cy='8.5' r='6'/%3E%3Cpath d='m13 13 5 5'/%3E%3C/svg%3E") 16px 50%/18px no-repeat}
+:root .tk{background:var(--paper);border:0;border-radius:18px;box-shadow:0 1px 0 var(--line),0 6px 18px light-dark(rgba(90,30,20,.07),rgba(0,0,0,.35));position:relative}
+:root .tk>summary{padding:16px 18px 16px 22px;border-left:6px solid var(--line)}
+:root .tk:has(.amt.win)>summary{border-left-color:var(--gold)}
+:root .tk .t1{font-size:16px}
+:root .tk .amt{font-size:22px}
+:root .tk .amt.win{color:var(--win)}
+:root .tk .body{background:transparent;border-top:2px dashed var(--line)}
+:root .tk.hl{box-shadow:0 0 0 3px var(--gold)}
+:root .blk h4{font-size:13px;letter-spacing:.04em;color:var(--mute);font-weight:700}
+:root .wt td{border-bottom-style:dashed}
+:root .ball{display:inline-grid;place-items:center;min-width:58px;padding:4px 10px;border-radius:999px;background:linear-gradient(180deg,#fff3c4,var(--gold));color:#3b2500;font-weight:700;font-size:16px;box-shadow:inset 0 -2px 0 rgba(0,0,0,.12)}
+:root .cd{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c,#999);margin-right:6px;vertical-align:1px}
+:root .chip{display:inline-block;padding:1px 8px;border-radius:999px;background:light-dark(#f6ece6,#2e1a1d);font-weight:700;font-size:13px;letter-spacing:.04em}
+:root .fd{background:var(--paper);border:1px solid var(--line);border-radius:16px}
+:root .fd:hover{border-color:var(--red)}
+
+/* ---------- add tickets ---------- */
+:root .up{background:var(--paper);border:2px dashed light-dark(#e3b9a8,#5a2f34);border-radius:20px;padding:34px 16px;font-size:18px}
+:root .up::before{content:"";display:block;width:52px;height:52px;margin:0 auto 10px;border-radius:16px;background:var(--red) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='22' height='18' rx='3'/%3E%3Ccircle cx='10' cy='12' r='2.5'/%3E%3Cpath d='m25 19-6-6-11 10'/%3E%3C/svg%3E") 50%/28px no-repeat;box-shadow:0 6px 16px rgba(200,16,46,.3)}
+:root .up.on{border-color:var(--red);background:light-dark(#fff3f0,#2a1316)}
+:root .job{background:var(--paper);border:0;box-shadow:0 1px 0 var(--line),0 4px 12px light-dark(rgba(90,30,20,.06),rgba(0,0,0,.3));border-radius:16px}
+:root .bar{background:light-dark(#f3e6df,#3a2226)}:root .bar i{background:linear-gradient(90deg,var(--red),var(--gold))}
+
+/* ---------- results / rates / history ---------- */
+:root .co{background:var(--paper);border:0;box-shadow:0 1px 0 var(--line),0 4px 12px light-dark(rgba(90,30,20,.06),rgba(0,0,0,.3));border-radius:16px;border-left:6px solid var(--c,var(--line))}
+:root .rates>div{background:var(--paper);border-radius:14px;padding:10px 12px;box-shadow:0 1px 0 var(--line)}
+:root #p-hist table{background:var(--paper);border-radius:16px;overflow:hidden;box-shadow:0 1px 0 var(--line)}
+:root #p-hist td,:root #p-hist th{padding:12px}
+:root #histTot th{background:light-dark(#fff6d8,#2c1d10);font-size:15px;color:var(--ink)}
+:root h2{font-size:24px}
+:root .lb button{background:#fff;color:#111;border-color:#fff}

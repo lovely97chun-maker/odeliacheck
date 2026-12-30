@@ -6,7 +6,9 @@
 <title>发财对奖簿</title>
 <meta name="claude:search" content="A 4D lottery ticket checker in Chinese with number and ticket search, tabs for tickets, adding tickets, results, payout rates and history. Upload ticket screenshots or paste ticket text, and it checks iBox, Big, Small and A bets against each company's draw results and totals stake, winnings and profit per day. Each ticket keeps its screenshots, and every bet price, stake, prize amount, result and rate can be edited, like a betting slip ledger.">
 <script src="/shim.js"></script>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&family=Noto+Sans+SC:wght@400;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&family=Noto+Sans+SC:wght@400;700&family=ZCOOL+QingKe+HuangYou&display=swap">
+<link rel="stylesheet" href="/theme.css">
+<meta name="theme-color" content="#c8102e">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0b0b0b);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#666,#a5a5a5);--line:light-dark(#e4e4e4,#2a2a2a);--mint:#b8f5d0;--card:light-dark(#f5f5f5,#161616);--win:light-dark(#0a7d3c,#7ef0ad);--bad:light-dark(#b3261e,#ff8a80)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -164,6 +166,8 @@ main .wrap{padding-top:20px;padding-bottom:60px}
 {
 const CO={M:'Magnum',P:'大马彩',T:'Toto',S:'新加坡',B:'Sabah 88',K:'Sandakan STC',W:'Cash Sweep',H:'豪龙',E:'9 Lotto'};
 const ORDER=['M','P','T','S','B','K','W','H','E'];
+const COL={M:'#e0b100',P:'#1f4fb3',T:'#d7262e',S:'#2b8a3e',B:'#e8590c',K:'#0b7285',W:'#5f3dc4',H:'#b8860b',E:'#862e9c'};
+const coChips=cos=>[...cos].map(c=>`<span class="cd" style="--c:${COL[c]}" title="${esc(CO[c])}"></span>`).join('');
 const DEF={f:{M:2600,P:2600,T:2600,S:2600,B:2600,K:2600,W:2600,H:2900,E:3000},b2:1000,b3:500,sp:200,co:60,s1:3500,s2:2000,s3:1000,a:6000};
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -290,11 +294,11 @@ function renderTickets(list){
   const {d,t,r,stake,net}=x;const cos=t.groups.map(g=>g.cos).filter(Boolean).join(' / ');
   if(d.edited){t.warn=t.warn.filter(w=>!/GT/.test(w));t.warn.push('号码或价钱手动改过')}
   const dup=t.id&&tickets.some(o=>o.id!==d.id&&headId(o.raw)===t.id);const prob=dup||t.warn.some(w=>!/6D 只算|已取消|手动改过/.test(w));
-  const wins=r.wins.length?`<table class="wt"><thead><tr><th>号码</th><th>公司 · 奖</th><th class="n">金额 RM</th></tr></thead><tbody>${r.wins.map(w=>`<tr><td><b>${esc(w.num)}</b><div class="muted">开 ${esc(w.res)}</div></td><td>${esc(CO[w.c])}<div class="muted">${esc(w.tier)}</div></td><td class="n"><input inputmode="decimal" data-ov="${esc(w.key)}" value="${w.amt}" aria-label="${esc(w.num)} 金额">${w.ov?`<div class="ov">已改（原本 ${w.calc}）<button class="ghost small" data-reset="${esc(w.key)}">还原</button></div>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">没有中。</p>';
+  const wins=r.wins.length?`<table class="wt"><thead><tr><th>号码</th><th>公司 · 奖</th><th class="n">金额 RM</th></tr></thead><tbody>${r.wins.map(w=>`<tr><td><span class="ball">${esc(w.num)}</span><div class="muted">开 ${esc(w.res)}</div></td><td><span class="cd" style="--c:${COL[w.c]}"></span>${esc(CO[w.c])}<div class="muted">${esc(w.tier)}</div></td><td class="n"><input inputmode="decimal" data-ov="${esc(w.key)}" value="${w.amt}" aria-label="${esc(w.num)} 金额">${w.ov?`<div class="ov">已改（原本 ${w.calc}）<button class="ghost small" data-reset="${esc(w.key)}">还原</button></div>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">没有中。</p>';
   return `<details class="tk" data-id="${esc(d.id)}"${open.has(d.id)?' open':''}>
   <summary${t.cancelled?' style="opacity:.55"':''}><span class="t1">第 ${i+1} 张${t.time?' · '+esc(t.time):''}${t.id?' <span class="muted">#'+esc(t.id)+'</span>':''}${t.cancelled?' · 已取消':''}${prob?' <span class="bad">· 要检查</span>':''}</span>
    <span class="amt ${r.total>0?'win':''}">${rm(r.total)}<small>中奖</small></span>
-   <span class="t2">${esc(cos||'—')} · ${t.count} 个号码${t.dates.length>1?' · 连 '+t.dates.length+' 天':''} · 下注 ${rm(stake)} · <span class="${net>=0?'win':'bad'}">${net>=0?'赢':'亏'} ${rm(Math.abs(net))}</span>${r.missing.size?' · 缺成绩':''}</span></summary>
+   <span class="t2">${t.groups.map(g=>g.cos).filter(Boolean).map(c=>`<span class="chip">${esc(c)}</span>`).join(' ')||'—'} · ${t.count} 个号码${t.dates.length>1?' · 连 '+t.dates.length+' 天':''} · 下注 ${rm(stake)} · <span class="${net>=0?'win':'bad'}">${net>=0?'赢':'亏'} ${rm(Math.abs(net))}</span>${r.missing.size?' · 缺成绩':''}</span></summary>
   <div class="body">
    ${t.warn.length||dup?'<p class="warn">'+[...(dup?['跟另一张是同一个票号，可能是同一张票分开上传']:[]),...t.warn].map(esc).join('；')+'</p>':''}
    ${dup?'<div class="row" style="margin-top:8px"><button class="small" data-act="mergedup">把同票号的合成一张</button></div>':''}
@@ -320,7 +324,7 @@ function renderRes(){
  if(resDirty)return;
  const day=$('day').value,r=results[day]||{},need=codesFor(day);
  const list=ORDER.filter(c=>need.has(c)||r[c]),rest=ORDER.filter(c=>!list.includes(c));
- const card=(c,open)=>{const x=r[c]||{};const ok=nums4(x.t).length===3;return `<details class="co"${open?' open':''}><summary><span>${esc(CO[c])}（${c}）</span><span class="${ok?'win':'muted'}">${ok?'已有成绩':'还没填'}</span></summary><div class="in">
+ const card=(c,open)=>{const x=r[c]||{};const ok=nums4(x.t).length===3;return `<details class="co" style="--c:${COL[c]}"${open?' open':''}><summary><span><span class="cd" style="--c:${COL[c]}"></span>${esc(CO[c])}（${c}）</span><span class="${ok?'win':'muted'}">${ok?'已有成绩':'还没填'}</span></summary><div class="in">
   <label for="r-${c}-t">头 / 二 / 三奖</label><input id="r-${c}-t" inputmode="numeric" value="${esc(x.t||'')}">
   <label for="r-${c}-s">特别奖</label><textarea id="r-${c}-s">${esc(x.s||'')}</textarea>
   <label for="r-${c}-c">安慰奖</label><textarea id="r-${c}-c">${esc(x.c||'')}</textarea></div></details>`};
