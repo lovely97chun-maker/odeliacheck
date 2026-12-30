@@ -122,7 +122,9 @@
       // date line 30/12
       if ((m = ln.match(/^([0-9OoIlSZ]{1,2})\s*[/1lI]\s*([0-9OoIlS]{1,2})$/)) && ln.includes('/')) { out.push(toDig(m[1]) + '/' + toDig(m[2])); continue; }
       // bet line  NNNN=amounts
-      if ((m = ln.match(/^([\[(]?)\s*([0-9OoDQIli|ZzSsBGbTgq]{4})\s*([\])]?)\s*[=:]\s*(.+)$/))) {
+      // "=" is often read as "-", "~", ":" or dropped (e.g. "7831 2B"), so accept those when an amount follows
+      if ((m = ln.match(/^([\[(]?)\s*([0-9OoDQIli|ZzSsBGbTgq]{4})\s*([\])]?)\s*(?:[=:~\-—]|\s)\s*(.+)$/)) &&
+          (/[=:]/.test(ln) || /^(\d+(?:\.\d+)?\s*[BSA8]|[BS]\s*\d)/i.test(m[4]))) {
         let num = toDig(m[2]), rest = m[4];
         rest = rest.replace(/\(\s*[iIl1|]\s*[B8]\s*[o0O]\s*[xX]\s*\)/g, ' \u0001')
                    .replace(/\(\s*[B8]\s*[o0O]\s*[xX]\s*\)/g, ' \u0002')

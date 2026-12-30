@@ -197,7 +197,7 @@ function parseTicket(raw,fallback){
    continue}
   if(m=ln.match(/^\*?\s*([MPKTSBWHE]{1,9})\s*(\*.*)?$/)){g={cos:[...new Set(m[1])].join(''),bets:[]};t.groups.push(g);sec='bets';continue}
   if(sec==='bets'&&(m=ln.match(/^(\d{6})\s*=\s*([\d.]+)\s*\(6D\)/i))){t.six+=(+m[2])*((g&&g.cos.length)||1);if(!g){g={cos:'',bets:[],extra:[]};t.groups.push(g)}(g.extra=g.extra||[]).push(ln);continue}
-  if(sec==='bets'&&(m=ln.match(/^[\[(]?(\d{4})[\])]?\s*=\s*(.+)$/))){
+  if(sec==='bets'&&(m=ln.match(/^[\[(]?(\d{4})[\])]?\s*(?:[=:~\-]|\s)\s*(.+)$/))&&(/=/.test(ln)||/^(\d+(?:\.\d+)?\s*[BSA]|[BS]\s*\d)/i.test(m[2]))){
    const a=m[2],num=m[1];
    const mode=/i\s*B(ox)?/i.test(a)?'ibox':/\bbox\b/i.test(a)?'box':'straight';
    const get=(r1,r2)=>{const x=a.match(r1)||a.match(r2);return x?+x[1]:0};
