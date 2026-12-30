@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>发财对奖簿</title>
-<meta name="claude:search" content="A 4D lottery ticket checker in Chinese with number and ticket search, tabs for tickets, adding tickets, results, payout rates and history. Upload ticket screenshots or paste ticket text, and it checks iBox, Big, Small and A bets against each company's draw results and totals stake, winnings and profit per day. Each ticket keeps its screenshots, and every bet price, stake, prize amount, result and rate can be edited, like a betting slip ledger.">
+<meta name="claude:search" content="A 4D lottery ticket checker in Chinese with number and ticket search, a swipe-through review mode for checking each ticket against its screenshot, tabs for tickets, adding tickets, results, payout rates and history. Upload ticket screenshots or paste ticket text, and it checks iBox, Big, Small and A bets against each company's draw results and totals stake, winnings and profit per day. Each ticket keeps its screenshots, and every bet price, stake, prize amount, result and rate can be edited, like a betting slip ledger.">
 <script src="/shim.js"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&family=Noto+Sans+SC:wght@400;700&family=ZCOOL+QingKe+HuangYou&display=swap">
 <link rel="stylesheet" href="/theme.css">
@@ -27,6 +27,23 @@ textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;line-h
 .muted{color:var(--mute);font-size:14px}.win{color:var(--win)}.bad{color:var(--bad)}
 table{border-collapse:collapse;width:100%}td,th{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left}th{font-size:13px;color:var(--mute);font-weight:600}td.n,th.n{text-align:right;white-space:nowrap}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<style>
+.rv-bar{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;gap:8px;align-items:center;margin:0 -16px 8px;padding:6px 16px;position:sticky;top:53px;z-index:4;background:var(--bg);border-bottom:1px solid var(--line)}
+.rv-mid{text-align:center}.rv-nav{font-size:26px;padding:0;min-height:44px}
+.rv-only{display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:10px}.rv-only input{width:auto;min-height:auto}
+.rv-track{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:0;overscroll-behavior-x:contain;scrollbar-width:none}
+.rv-track::-webkit-scrollbar{display:none}
+.rv{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;padding:2px 4px 20px}
+.rv-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.rv-shot{max-height:48vh;overflow:auto;border-radius:14px;border:1px solid var(--line);background:var(--card);margin-bottom:10px}
+.rv-shot img{display:block;width:100%;height:auto;cursor:zoom-in}.rv-shot p{padding:14px;margin:0}
+.rv-gt{padding:10px 12px;border-radius:12px;margin-bottom:8px;font-size:15px}
+.rv-gt.good{background:light-dark(#e8f7ee,#123222)}.rv-gt.badgt{background:light-dark(#fdecec,#3a1416)}
+.rv-gt.good .rv-flag{color:var(--win);font-weight:700}.rv-gt.badgt .rv-flag{color:var(--bad);font-weight:700}
+.rv-win{margin:10px 0;font-size:14px;line-height:2}
+.rv-act{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.rv-ok{color:var(--win);font-weight:700;font-size:14px}
 </style>
 </head>
 <body>
@@ -67,6 +84,7 @@ main .wrap{padding-top:20px;padding-bottom:60px}
 </header>
 <nav class="tabs" aria-label="分页"><div class="wrap" role="tablist">
  <button role="tab" data-tab="tk" aria-selected="true">票</button>
+ <button role="tab" data-tab="rv" aria-selected="false">逐张检查</button>
  <button role="tab" data-tab="add" aria-selected="false">＋ 加票</button>
  <button role="tab" data-tab="res" aria-selected="false">成绩</button>
  <button role="tab" data-tab="rate" aria-selected="false">赔率</button>
@@ -115,6 +133,15 @@ main .wrap{padding-top:20px;padding-bottom:60px}
 .draft .st{font-size:14px;margin:6px 0 0}
 .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:#2fbf71;width:0}
 </style>
+ <section class="pane" id="p-rv" hidden>
+  <div class="rv-bar">
+   <button class="ghost rv-nav" id="rvPrev" aria-label="上一张">‹</button>
+   <div class="rv-mid"><b id="rvPos">—</b><span class="muted" id="rvDone"></span></div>
+   <button class="ghost rv-nav" id="rvNext" aria-label="下一张">›</button>
+  </div>
+  <label class="rv-only"><input type="checkbox" id="rvOnly"> 只看还没检查的</label>
+  <div class="rv-track" id="rvTrack" tabindex="0" aria-label="票，左右滑动"></div>
+ </section>
  <section class="pane" id="p-add" hidden>
   <label class="up" id="drop" for="file">选截图 / 拍照<small>可以一次选很多张，读好会自动保存。用免费文字辨识，读完请看一下有没有红字</small></label>
   <input type="file" id="file" accept="image/*" multiple hidden>
@@ -270,7 +297,7 @@ const calc=(d,day)=>{const t=parseTicket(d.raw,d.date);day=day||t.date;const r=c
 
 /* ---------- tabs ---------- */
 let tab='tk';
-function show(x){tab=x;document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===x));document.querySelectorAll('.pane').forEach(p=>p.hidden=p.id!=='p-'+x);if(x==='res')renderRes()}
+function show(x){tab=x;document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===x));document.querySelectorAll('.pane').forEach(p=>p.hidden=p.id!=='p-'+x);if(x==='res')renderRes();if(x==='rv')renderRv(true)}
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b)show(b.dataset.tab)});
 
 /* ---------- render ---------- */
@@ -283,7 +310,7 @@ function render(){
  $('sNet').textContent=(net>=0?'+':'−')+rm(Math.abs(net));
  $('sNetBox').className='net '+(list.length?(net>=0?'pos':'neg'):'');
  $('sNote').textContent=!list.length?'这天还没有票，按「＋ 加票」。':pend?`${list.length} 张票，${pend} 张还缺成绩，到「成绩」去填。`:`${list.length} 张票，全部对好了。`;
- renderTickets(list);renderHist();
+ renderTickets(list);renderHist();if(tab==='rv')renderRv();
 }
 function renderTickets(list){
  const box=$('tickets');
@@ -296,7 +323,7 @@ function renderTickets(list){
   const dup=t.id&&tickets.some(o=>o.id!==d.id&&headId(o.raw)===t.id);const prob=dup||t.warn.some(w=>!/6D 只算|已取消|手动改过/.test(w));
   const wins=r.wins.length?`<table class="wt"><thead><tr><th>号码</th><th>公司 · 奖</th><th class="n">金额 RM</th></tr></thead><tbody>${r.wins.map(w=>`<tr><td><span class="ball">${esc(w.num)}</span><div class="muted">开 ${esc(w.res)}</div></td><td><span class="cd" style="--c:${COL[w.c]}"></span>${esc(CO[w.c])}<div class="muted">${esc(w.tier)}</div></td><td class="n"><input inputmode="decimal" data-ov="${esc(w.key)}" value="${w.amt}" aria-label="${esc(w.num)} 金额">${w.ov?`<div class="ov">已改（原本 ${w.calc}）<button class="ghost small" data-reset="${esc(w.key)}">还原</button></div>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">没有中。</p>';
   return `<details class="tk" data-id="${esc(d.id)}"${open.has(d.id)?' open':''}>
-  <summary${t.cancelled?' style="opacity:.55"':''}><span class="t1">第 ${i+1} 张${t.time?' · '+esc(t.time):''}${t.id?' <span class="muted">#'+esc(t.id)+'</span>':''}${t.cancelled?' · 已取消':''}${prob?' <span class="bad">· 要检查</span>':''}</span>
+  <summary${t.cancelled?' style="opacity:.55"':''}><span class="t1">第 ${i+1} 张${t.time?' · '+esc(t.time):''}${t.id?' <span class="muted">#'+esc(t.id)+'</span>':''}${t.cancelled?' · 已取消':''}${d.checked?' <span class="rv-ok">✓ 已检查</span>':prob?' <span class="bad">· 要检查</span>':''}</span>
    <span class="amt ${r.total>0?'win':''}">${rm(r.total)}<small>中奖</small></span>
    <span class="t2">${t.groups.map(g=>g.cos).filter(Boolean).map(c=>`<span class="chip">${esc(c)}</span>`).join(' ')||'—'} · ${t.count} 个号码${t.dates.length>1?' · 连 '+t.dates.length+' 天':''} · 下注 ${rm(stake)} · <span class="${net>=0?'win':'bad'}">${net>=0?'赢':'亏'} ${rm(Math.abs(net))}</span>${r.missing.size?' · 缺成绩':''}</span></summary>
   <div class="body">
@@ -316,6 +343,64 @@ function renderTickets(list){
    <details class="blk"><summary>改票的文字</summary><textarea id="ed-${esc(d.id)}" rows="10" style="margin-top:8px">${esc(d.raw)}</textarea>
     <div class="row" style="margin-top:8px"><button class="small" data-act="save">保存</button><button class="ghost small" data-act="del">删除这张</button>${t.id||dup?'<button class="ghost small" data-act="mergeprev">并到上一张</button>':''}</div></details>
   </div></details>`}).join('');
+}
+function readGroups(root,t){return [...root.querySelectorAll('.be')].map(be=>{const g0=t.groups[+be.dataset.g]||{};const cos=[...new Set(be.querySelector('.co-in').value.toUpperCase().replace(/[^MPTSBKWHE]/g,''))].join('');
+ const num=v=>{const x=parseFloat(v);return isFinite(x)&&x>0?x:0};
+ const bets=[...be.querySelectorAll('tbody tr')].map(tr=>({num:(tr.querySelector('.b-num').value.match(/\d{4}/)||[''])[0],big:num(tr.querySelector('.b-big').value),small:num(tr.querySelector('.b-small').value),a:num(tr.querySelector('.b-a').value),mode:tr.querySelector('.b-mode').value})).filter(x=>x.num);
+ return{cos,bets,extra:g0.extra||[]}})}
+/* ---------- review mode: swipe through tickets one by one ---------- */
+let rvIdx=0,rvIds=[],rvSig='';
+function rvList(){const day=$('day').value;let l=dayTickets(day);if($('rvOnly').checked)l=l.filter(x=>!x.d.checked||x.d.id===rvIds[rvIdx]);return l}
+function rvSlide(x,i,n){
+ const {d,t,r,stake}=x;const warn=t.warn.filter(w=>!/6D 只算|手动改过/.test(w));
+ const ok=t.gt!=null&&Math.abs(t.gt-t.cost)<.001;
+ return `<article class="rv" data-id="${esc(d.id)}">
+  <div class="rv-head"><div><b>第 ${i+1} / ${n} 张</b> ${t.id?'<span class="muted">#'+esc(t.id)+'</span>':''} ${t.time?'<span class="muted">'+esc(t.time)+'</span>':''}</div>
+   ${d.checked?'<span class="rv-ok">✓ 已检查</span>':''}</div>
+  <div class="rv-shot">${(d.imgs||[]).map(id=>`<img src="${esc(__imgUrl(id))}" alt="票的截图" data-big loading="lazy">`).join('')||'<p class="muted">这张没有截图</p>'}</div>
+  <div class="rv-gt ${ok?'good':'badgt'}" data-gt="${t.gt??''}">算出来 <b class="rv-cost">${rm(t.cost)}</b>${t.gt!=null?` · 票上 GT <b>${rm(t.gt)}</b>`:' · 票上没有 GT'} <span class="rv-flag">${t.gt==null?'':ok?'✓ 对得上':'✗ 对不上'}</span></div>
+  ${warn.filter(w=>!/GT/.test(w)).length?'<p class="warn">'+warn.filter(w=>!/GT/.test(w)).map(esc).join('；')+'</p>':''}
+  ${t.groups.map((g,gi)=>`<div class="be" data-g="${gi}"><label class="muted">公司 <input class="co-in" value="${esc(g.cos)}" aria-label="公司代号"></label>
+   <table><thead><tr><th>号码</th><th>Big</th><th>Small</th><th>A</th><th>方式</th><th></th></tr></thead><tbody>${g.bets.map(betRow).join('')}</tbody></table>
+   <button class="ghost small" data-act="addrow">＋ 加号码</button></div>`).join('')||'<p class="muted">没有读到号码</p>'}
+  <div class="rv-win">${r.wins.length?'中奖 <b class="win">'+rm(r.total)+'</b>：'+r.wins.map(w=>`<span class="ball">${esc(w.num)}</span> ${esc(CO[w.c])} ${esc(w.tier)} ${rm(w.amt)}`).join('、'):(r.missing.size?'<span class="muted">还没有成绩</span>':'<span class="muted">没有中</span>')}</div>
+  <div class="rv-act"><button data-rv="save">保存并下一张</button><button class="ghost" data-rv="ok">没问题，下一张</button></div>
+  <details class="blk"><summary class="muted">改票的原文</summary><textarea class="rv-raw" rows="8" style="margin-top:6px">${esc(d.raw)}</textarea><button class="ghost small" data-rv="raw" style="margin-top:6px">保存原文</button></details>
+ </article>`}
+function rvTop(){const top=$('rvTrack').getBoundingClientRect().top+scrollY-130;if(scrollY>top)scrollTo({top,behavior:'smooth'})}
+function rvGo(i,smooth){const tr=$('rvTrack');const n=tr.children.length;if(!n)return;const was=rvIdx;rvIdx=Math.max(0,Math.min(n-1,i));if(smooth&&was!==rvIdx)rvTop();tr.children[rvIdx].scrollIntoView({behavior:smooth?'smooth':'auto',block:'nearest',inline:'start'});rvBar()}
+function rvBar(){const n=$('rvTrack').children.length;$('rvPos').textContent=n?`第 ${rvIdx+1} / ${n} 张`:'这天没有票';
+ const all=dayTickets($('day').value);$('rvDone').textContent=all.length?` · 已检查 ${all.filter(x=>x.d.checked).length} / ${all.length}`:'';
+ $('rvPrev').disabled=rvIdx<=0;$('rvNext').disabled=rvIdx>=n-1}
+function renderRv(force){
+ const tr=$('rvTrack');if(!force&&tr.contains(document.activeElement)&&/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))return;
+ const l=rvList();const sig=l.map(x=>x.d.id+':'+x.d.raw.length+':'+(x.d.checked?1:0)+':'+x.r.total).join('|')+$('day').value;
+ if(!force&&sig===rvSig){rvBar();return}
+ const keep=rvIds[rvIdx];rvSig=sig;rvIds=l.map(x=>x.d.id);
+ tr.innerHTML=l.length?l.map((x,i)=>rvSlide(x,i,l.length)).join(''):'<p class="muted" style="padding:20px">这天没有票'+($('rvOnly').checked?'要检查':'')+'。</p>';
+ let i=rvIds.indexOf(keep);if(i<0)i=Math.min(rvIdx,Math.max(0,rvIds.length-1));requestAnimationFrame(()=>rvGo(i,false));
+}
+function rvRecalc(art){const d=tickets.find(x=>x.id===art.dataset.id);if(!d)return;const t=parseTicket(d.raw,d.date);
+ const raw=rebuildRaw(d.raw,readGroups(art,t));const t2=parseTicket(raw,d.date);const gt=t2.gt;const ok=gt!=null&&Math.abs(gt-t2.cost)<.001;
+ art.querySelector('.rv-cost').textContent=rm(t2.cost);const g=art.querySelector('.rv-gt');g.classList.toggle('good',ok);g.classList.toggle('badgt',!ok);g.querySelector('.rv-flag').textContent=gt==null?'':ok?'✓ 对得上':'✗ 对不上'}
+{
+ const tr=$('rvTrack');let tmr=null;
+ tr.addEventListener('scroll',()=>{clearTimeout(tmr);tmr=setTimeout(()=>{const w=tr.clientWidth||1;const n=Math.round(tr.scrollLeft/w);if(n!==rvIdx){rvIdx=n;rvTop()}rvBar()},80)});
+ $('rvPrev').onclick=()=>rvGo(rvIdx-1,true);$('rvNext').onclick=()=>rvGo(rvIdx+1,true);
+ tr.addEventListener('keydown',e=>{if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;if(e.key==='ArrowRight'){e.preventDefault();rvGo(rvIdx+1,true)}if(e.key==='ArrowLeft'){e.preventDefault();rvGo(rvIdx-1,true)}});
+ $('rvOnly').addEventListener('change',()=>{rvIdx=0;renderRv(true)});
+ tr.addEventListener('input',e=>{const art=e.target.closest('.rv');if(art&&e.target.closest('.be'))rvRecalc(art)});
+ tr.addEventListener('click',async e=>{
+  const b=e.target.closest('button');if(!b)return;const art=b.closest('.rv');if(!art)return;
+  const d=tickets.find(x=>x.id===art.dataset.id);if(!d)return;
+  if(b.dataset.act==='addrow'){b.closest('.be').querySelector('tbody').insertAdjacentHTML('beforeend',betRow());b.closest('.be').querySelector('tbody tr:last-child input').focus();return}
+  if(b.dataset.act==='rmrow'){b.closest('tr').remove();rvRecalc(art);return}
+  const next=()=>{document.activeElement&&document.activeElement.blur();setTimeout(()=>rvGo(rvIdx+1,true),60)};
+  if(b.dataset.rv==='ok'){b.disabled=true;await upd(d.id,{checked:true});next()}
+  if(b.dataset.rv==='save'){b.disabled=true;const t=parseTicket(d.raw,d.date);const raw=rebuildRaw(d.raw,readGroups(art,t));
+   await upd(d.id,raw.replace(/\s+/g,'')===d.raw.replace(/\s+/g,'')?{checked:true}:{raw,checked:true,edited:true});next()}
+  if(b.dataset.rv==='raw'){b.disabled=true;const raw=art.querySelector('.rv-raw').value;await upd(d.id,{raw,date:parseTicket(raw,d.date).date,checked:true,edited:true})}
+ });
 }
 function betRow(b){b=b||{num:'',big:0,small:0,a:0,mode:'straight'};return `<tr><td><input class="b-num" inputmode="numeric" maxlength="4" value="${esc(b.num)}" aria-label="号码"></td><td><input class="b-big" inputmode="decimal" value="${b.big||''}" aria-label="Big"></td><td><input class="b-small" inputmode="decimal" value="${b.small||''}" aria-label="Small"></td><td><input class="b-a" inputmode="decimal" value="${b.a||''}" aria-label="A"></td><td><select class="b-mode" aria-label="方式">${['straight','ibox','box'].map(m=>`<option value="${m}"${b.mode===m?' selected':''}>${{straight:'直买',ibox:'iBox',box:'Box'}[m]}</option>`).join('')}</select></td><td><button class="ghost small" data-act="rmrow" aria-label="删掉这个号码">✕</button></td></tr>`}
 function codesFor(day){const s=new Set();dayTickets(day).forEach(x=>x.t.groups.forEach(g=>[...g.cos].forEach(c=>s.add(c))));return s}
@@ -361,10 +446,7 @@ box.addEventListener('click',async e=>{
  if(b.dataset.act==='save'){const raw=$('ed-'+id).value;upd(id,{raw,date:parseTicket(raw,$('day').value).date})}
  if(b.dataset.act==='addrow'){b.closest('.be').querySelector('tbody').insertAdjacentHTML('beforeend',betRow());b.closest('.be').querySelector('tbody tr:last-child input').focus();return}
  if(b.dataset.act==='rmrow'){b.closest('tr').remove();return}
- if(b.dataset.act==='savebets'){const t=parseTicket(d.raw,d.date);const groups=[...tk.querySelectorAll('.be')].map(be=>{const g0=t.groups[+be.dataset.g]||{};const cos=[...new Set(be.querySelector('.co-in').value.toUpperCase().replace(/[^MPTSBKWHE]/g,''))].join('');
-   const num=v=>{const x=parseFloat(v);return isFinite(x)&&x>0?x:0};
-   const bets=[...be.querySelectorAll('tbody tr')].map(tr=>({num:(tr.querySelector('.b-num').value.match(/\d{4}/)||[''])[0],big:num(tr.querySelector('.b-big').value),small:num(tr.querySelector('.b-small').value),a:num(tr.querySelector('.b-a').value),mode:tr.querySelector('.b-mode').value})).filter(x=>x.num);
-   return{cos,bets,extra:g0.extra||[]}});
+ if(b.dataset.act==='savebets'){const t=parseTicket(d.raw,d.date);const groups=readGroups(tk,t);
   const raw=rebuildRaw(d.raw,groups);b.disabled=true;await upd(id,{raw,edited:true});alertMsg('号码和价钱已保存，重新对过了');return}
  if(b.dataset.act==='addimg'){addImgFor=id;$('addImgFile').click();return}
  if(b.dataset.act==='mergeprev'||b.dataset.act==='mergedup'){
