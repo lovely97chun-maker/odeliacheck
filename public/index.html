@@ -304,8 +304,15 @@ function check(t,ov,day){
  }
  return out;
 }
-const cancelOf=t=>{if(t.cancelled||!t.id)return false;return tickets.some(o=>{const id=headId(o.raw);if(id&&t.id&&id==='V'+t.id)return true;const ot=parseTicket(o.raw,o.date);return ot.cancelled&&ot.id!==t.id&&id.replace(/^V/,'')===t.id})};
-const calc=(d,day)=>{const t=parseTicket(d.raw,d.date);if(cancelOf(t))t.warn.unshift('这张票也有一张取消单（同单号）在网页里，两张都会算钱，如果是同一张票请删掉一张');day=day||t.date;const r=check(t,d.ov,day);const n=t.dates.length;const stake=d.stake!=null?d.stake/n:t.dayCost;return{t,r,stake,net:r.total-stake,day}};
+const near=(a,b)=>{if(!a||!b)return true;if(a===b)return true;if(Math.abs(a.length-b.length)>1)return false;let i=0,j=0,e=0;while(i<a.length&&j<b.length){if(a[i]===b[j]){i++;j++;continue}if(++e>1)return false;if(a.length>b.length)i++;else if(b.length>a.length)j++;else{i++;j++}}return e+(a.length-i)+(b.length-j)<=1};
+// same ticket uploaded twice (cancel copy V+number, or the number misread) is counted once: the later copy counts 0
+const dupOf=(d,t)=>{const id=t.id;
+ if(/^V\d/.test(id)){const o=tickets.find(o=>o.id!==d.id&&headId(o.raw)===id.slice(1));if(o)return o}
+ if(!t.count)return null;const sig=betSig(t);
+ return tickets.find(o=>o.id!==d.id&&((o.created||0)<(d.created||0)||((o.created||0)===(d.created||0)&&o.id<d.id))&&!/^V\d/.test(headId(o.raw))&&near(headId(o.raw).replace(/^V/,''),id.replace(/^V/,''))&&betSig(parseTicket(o.raw,o.date))===sig)||null};
+const calc=(d,day)=>{const t=parseTicket(d.raw,d.date);day=day||t.date;const n=t.dates.length;
+ const o=dupOf(d,t);if(o){const oid=headId(o.raw);t.dupOf=o.id;t.warn=['跟'+(oid?' #'+oid:'另一张')+' 是同一张票，只算一次（这张不算钱）'];return{t,r:{wins:[],total:0,missing:new Set()},stake:0,net:0,day}}
+ const r=check(t,d.ov,day);const stake=d.stake!=null?d.stake/n:t.dayCost;return{t,r,stake,net:r.total-stake,day}};
 
 /* ---------- tabs ---------- */
 let tab='tk';
@@ -333,11 +340,11 @@ function renderTickets(list){
   const {d,t,r,stake,net}=x;const cos=t.groups.map(g=>g.cos).filter(Boolean).join(' / ');
   if(d.edited){t.warn=t.warn.filter(w=>!/GT/.test(w));t.warn.push('号码或价钱手动改过')}
   const dup=t.id&&tickets.some(o=>o.id!==d.id&&headId(o.raw)===t.id);
-  const sig=t.count?betSig(t):'';const same=sig&&tickets.find(o=>o.id!==d.id&&(o.created||0)<(d.created||0)&&betSig(parseTicket(o.raw,o.date))===sig);
-  if(same)t.warn.unshift('跟另一张'+(headId(same.raw)?' #'+headId(same.raw):'')+' 的号码和价钱完全一样，可能重复上传，总数会多算');const prob=dup||same||t.warn.some(w=>!/6D 只算|照样算钱|手动改过/.test(w));
+  const sig=t.count&&!t.dupOf?betSig(t):'';const same=sig&&tickets.find(o=>o.id!==d.id&&(o.created||0)<(d.created||0)&&betSig(parseTicket(o.raw,o.date))===sig);
+  if(same)t.warn.unshift('跟另一张'+(headId(same.raw)?' #'+headId(same.raw):'')+' 的号码和价钱一样，单号不同，如果是同一张票请删掉一张');const prob=!t.dupOf&&(dup||same||t.warn.some(w=>!/6D 只算|照样算钱|手动改过/.test(w)));
   const wins=r.wins.length?`<table class="wt"><thead><tr><th>号码</th><th>公司 · 奖</th><th class="n">金额 RM</th></tr></thead><tbody>${r.wins.map(w=>`<tr><td><span class="ball">${esc(w.num)}</span><div class="muted">开 ${esc(w.res)}</div></td><td><span class="cd" style="--c:${COL[w.c]}"></span>${esc(CO[w.c])}<div class="muted">${esc(w.tier)}</div></td><td class="n"><input inputmode="decimal" data-ov="${esc(w.key)}" value="${w.amt}" aria-label="${esc(w.num)} 金额">${w.ov?`<div class="ov">已改（原本 ${w.calc}）<button class="ghost small" data-reset="${esc(w.key)}">还原</button></div>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">没有中。</p>';
   return `<details class="tk" data-id="${esc(d.id)}"${open.has(d.id)?' open':''}>
-  <summary><span class="t1">第 ${i+1} 张${t.time?' · '+esc(t.time):''}${t.id?' <span class="muted">#'+esc(t.id)+'</span>':''}${t.cancelled?' · 写取消':''}${d.checked?' <span class="rv-ok">✓ 已检查</span>':prob?' <span class="bad">· 要检查</span>':''}</span>
+  <summary><span class="t1">第 ${i+1} 张${t.time?' · '+esc(t.time):''}${t.id?' <span class="muted">#'+esc(t.id)+'</span>':''}${t.cancelled?' · 写取消':''}${t.dupOf?' · 重复，不算':''}${d.checked?' <span class="rv-ok">✓ 已检查</span>':prob?' <span class="bad">· 要检查</span>':''}</span>
    <span class="amt ${r.total>0?'win':''}">${rm(r.total)}<small>中奖</small></span>
    <span class="t2">${t.groups.map(g=>g.cos).filter(Boolean).map(c=>`<span class="chip">${esc(c)}</span>`).join(' ')||'—'} · ${t.count} 个号码${t.dates.length>1?' · 连 '+t.dates.length+' 天':''} · 下注 ${rm(stake)} · <span class="${net>=0?'win':'bad'}">${net>=0?'赢':'亏'} ${rm(Math.abs(net))}</span>${r.missing.size?' · 缺成绩':''}</span></summary>
   <div class="body">
