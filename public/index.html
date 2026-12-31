@@ -252,12 +252,12 @@ function parseTicket(raw,fallback){
  t.count=t.groups.reduce((s,g)=>s+g.bets.length,0);
  t.dayCost=t.six+t.groups.reduce((s,g)=>s+g.bets.reduce((x,b)=>x+(b.big+b.small+b.a)*(b.mode==='box'?perms(b.num):1)*g.cos.length,0),0);
  t.cost=t.dayCost*t.dates.length;
- if(t.cancelled)t.warn.push('这张已取消，不算');
+ if(t.cancelled)t.warn.push('票上写取消（CANCEL），照样算钱');
  if(!t.id)t.warn.push('没有票头，可能是另一张票的一部分');
  if(t.groups.some(g=>!g.cos&&g.bets.length))t.warn.push('有号码前面没有公司代号');
  const seen={};for(const g of t.groups)for(const b of g.bets){const k=g.cos+b.num+b.big+b.small+b.a+b.mode;if(seen[k])t.warn.push(b.num+' 出现了两次');seen[k]=1}
- if(gt!=null&&!t.cancelled&&Math.abs(gt-t.cost)>0.001)t.warn.push('算出来 '+rm(t.cost)+'，票上 GT '+rm(gt)+'，可能少了一部分');
- if(gt==null&&!t.cancelled)t.warn.push('没有看到 GT，可能少了下半部');
+ if(gt!=null&&Math.abs(gt-t.cost)>0.001)t.warn.push('算出来 '+rm(t.cost)+'，票上 GT '+rm(gt)+'，可能少了一部分');
+ if(gt==null)t.warn.push('没有看到 GT，可能少了下半部');
  if(!t.count&&!t.six)t.warn.push('没有读到号码');
  if(t.six)t.warn.push('6D 只算下注，不对奖');
  return t;
@@ -291,7 +291,6 @@ const betSig=t=>t.dates.join(',')+'|'+t.groups.map(g=>g.cos+':'+g.bets.map(b=>b.
 function resArr(r,c){const x=r&&r[c];return x?{t:nums4(x.t),s:nums4(x.s),c:nums4(x.c)}:null}
 function check(t,ov,day){
  const r=results[day];const out={wins:[],total:0,missing:new Set()};
- if(t.cancelled)return out;
  for(const g of t.groups)for(const c of g.cos){
   const R=resArr(r,c);if(!R||!R.t.length){out.missing.add(c);continue}
   for(const b of g.bets){
@@ -306,7 +305,7 @@ function check(t,ov,day){
  return out;
 }
 const cancelOf=t=>{if(t.cancelled||!t.id)return false;return tickets.some(o=>{const id=headId(o.raw);if(id&&t.id&&id==='V'+t.id)return true;const ot=parseTicket(o.raw,o.date);return ot.cancelled&&ot.id!==t.id&&id.replace(/^V/,'')===t.id})};
-const calc=(d,day)=>{const t=parseTicket(d.raw,d.date);if(cancelOf(t)){t.cancelled=true;t.warn.unshift('这张票有一张取消单（同单号，CANCELLED），所以不算')}day=day||t.date;const r=check(t,d.ov,day);const n=t.dates.length;const stake=t.cancelled?0:(d.stake!=null?d.stake/n:t.dayCost);return{t,r,stake,net:r.total-stake,day}};
+const calc=(d,day)=>{const t=parseTicket(d.raw,d.date);if(cancelOf(t))t.warn.unshift('这张票也有一张取消单（同单号）在网页里，两张都会算钱，如果是同一张票请删掉一张');day=day||t.date;const r=check(t,d.ov,day);const n=t.dates.length;const stake=d.stake!=null?d.stake/n:t.dayCost;return{t,r,stake,net:r.total-stake,day}};
 
 /* ---------- tabs ---------- */
 let tab='tk';
@@ -322,7 +321,7 @@ function render(){
  $('sStake').textContent=rm(st);$('sWin').textContent=rm(wn);
  $('sNet').textContent=(net>=0?'+':'−')+rm(Math.abs(net));
  $('sNetBox').className='net '+(list.length?(net>=0?'pos':'neg'):'');
- const nc=list.filter(x=>x.t.cancelled).length;$('sNote').textContent=(!list.length?'这天还没有票，按「＋ 加票」。':pend?`${list.length} 张票，${pend} 张还缺成绩，到「成绩」去填。`:`${list.length} 张票，全部对好了。`)+(nc?` 其中 ${nc} 张已取消，不算钱。`:'');
+ const nc=list.filter(x=>x.t.cancelled).length;$('sNote').textContent=(!list.length?'这天还没有票，按「＋ 加票」。':pend?`${list.length} 张票，${pend} 张还缺成绩，到「成绩」去填。`:`${list.length} 张票，全部对好了。`)+(nc?` 其中 ${nc} 张写取消，照样算钱。`:'');
  renderTickets(list);renderHist();if(tab==='rv')renderRv();
 }
 function renderTickets(list){
@@ -335,10 +334,10 @@ function renderTickets(list){
   if(d.edited){t.warn=t.warn.filter(w=>!/GT/.test(w));t.warn.push('号码或价钱手动改过')}
   const dup=t.id&&tickets.some(o=>o.id!==d.id&&headId(o.raw)===t.id);
   const sig=t.count?betSig(t):'';const same=sig&&tickets.find(o=>o.id!==d.id&&(o.created||0)<(d.created||0)&&betSig(parseTicket(o.raw,o.date))===sig);
-  if(same)t.warn.unshift('跟另一张'+(headId(same.raw)?' #'+headId(same.raw):'')+' 的号码和价钱完全一样，可能重复上传，总数会多算');const prob=dup||same||t.warn.some(w=>!/6D 只算|已取消|手动改过/.test(w));
+  if(same)t.warn.unshift('跟另一张'+(headId(same.raw)?' #'+headId(same.raw):'')+' 的号码和价钱完全一样，可能重复上传，总数会多算');const prob=dup||same||t.warn.some(w=>!/6D 只算|照样算钱|手动改过/.test(w));
   const wins=r.wins.length?`<table class="wt"><thead><tr><th>号码</th><th>公司 · 奖</th><th class="n">金额 RM</th></tr></thead><tbody>${r.wins.map(w=>`<tr><td><span class="ball">${esc(w.num)}</span><div class="muted">开 ${esc(w.res)}</div></td><td><span class="cd" style="--c:${COL[w.c]}"></span>${esc(CO[w.c])}<div class="muted">${esc(w.tier)}</div></td><td class="n"><input inputmode="decimal" data-ov="${esc(w.key)}" value="${w.amt}" aria-label="${esc(w.num)} 金额">${w.ov?`<div class="ov">已改（原本 ${w.calc}）<button class="ghost small" data-reset="${esc(w.key)}">还原</button></div>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">没有中。</p>';
   return `<details class="tk" data-id="${esc(d.id)}"${open.has(d.id)?' open':''}>
-  <summary${t.cancelled?' style="opacity:.55"':''}><span class="t1">第 ${i+1} 张${t.time?' · '+esc(t.time):''}${t.id?' <span class="muted">#'+esc(t.id)+'</span>':''}${t.cancelled?' · 已取消':''}${d.checked?' <span class="rv-ok">✓ 已检查</span>':prob?' <span class="bad">· 要检查</span>':''}</span>
+  <summary><span class="t1">第 ${i+1} 张${t.time?' · '+esc(t.time):''}${t.id?' <span class="muted">#'+esc(t.id)+'</span>':''}${t.cancelled?' · 写取消':''}${d.checked?' <span class="rv-ok">✓ 已检查</span>':prob?' <span class="bad">· 要检查</span>':''}</span>
    <span class="amt ${r.total>0?'win':''}">${rm(r.total)}<small>中奖</small></span>
    <span class="t2">${t.groups.map(g=>g.cos).filter(Boolean).map(c=>`<span class="chip">${esc(c)}</span>`).join(' ')||'—'} · ${t.count} 个号码${t.dates.length>1?' · 连 '+t.dates.length+' 天':''} · 下注 ${rm(stake)} · <span class="${net>=0?'win':'bad'}">${net>=0?'赢':'亏'} ${rm(Math.abs(net))}</span>${r.missing.size?' · 缺成绩':''}</span></summary>
   <div class="body">
