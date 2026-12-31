@@ -116,6 +116,7 @@
       let m;
       // company line like *MPTHE (star often read as # % x +)
       if ((m = ln.match(/^[*#%x+'"]?\s*([MPKTSBWHE]{1,9})$/))) { out.push('*' + m[1]); continue; }
+      if ((m = ln.match(/^[*#%+]\s*([A-Za-z0-9]{1,9})$/))) { const fx = m[1].toUpperCase().replace(/F/g, 'E').replace(/R/g, 'P').replace(/8/g, 'B').replace(/X/g, 'K').replace(/N/g, 'M'); if (/^[MPKTSBWHE]+$/.test(fx)) { out.push('*' + fx); continue; } }
       if ((m = ln.match(/^([MPKTSBWHE]{1,9})\s*\*\s*\w*$/))) { out.push(ln); continue; } // mw style "MPTHE * BSSACA"
       // GT line
       if ((m = ln.match(/^[G6C]\s*[T7]\s*[=\-:]\s*([0-9OoIlS.,]+)/))) { out.push('GT=' + toDig(m[1])); continue; }

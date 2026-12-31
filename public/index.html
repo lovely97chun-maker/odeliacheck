@@ -51,6 +51,7 @@ table{border-collapse:collapse;width:100%}td,th{padding:10px 8px;border-bottom:1
 .rv-win{margin:10px 0;font-size:14px;line-height:2}
 .rv-act{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
 .rv-ok{color:var(--win);font-weight:700;font-size:14px}
+.bks{display:flex;flex-direction:column;gap:4px;font-size:14px}.bk b{display:inline-block;min-width:64px}.rv-bk{margin:0 0 8px}
 </style>
 </head>
 <body>
@@ -233,6 +234,7 @@ function parseTicket(raw,fallback){
   if(!dates.length&&(m=ln.match(/^(?:D:)?\d{1,2}\/\d{1,2}(?:\/\d{2})?(?:\s*[-,~]\s*\d{1,2}\/\d{1,2})*(?=\s|$)/))){
    for(const x of m[0].replace(/^D:/,'').replace(/(\d{1,2}\/\d{1,2})\/\d{2}/,'$1').matchAll(/(\d{1,2})\/(\d{1,2})/g)){let y=+year;if(hm&&+x[2]<hm-6)y++;dates.push(y+'-'+pad(x[2])+'-'+pad(x[1]))}
    continue}
+  {const st=ln.match(/^[*#%+x]\s*([A-Za-z0-9]{1,9})$/);if(st){const fx=st[1].toUpperCase().replace(/F/g,'E').replace(/R/g,'P').replace(/8/g,'B').replace(/X/g,'K').replace(/N/g,'M');if(/^[MPKTSBWHE]+$/.test(fx)){g={cos:[...new Set(fx)].join(''),bets:[]};t.groups.push(g);sec='bets';continue}}}
   if(m=ln.match(/^\*?\s*([MPKTSBWHE]{1,9})\s*(\*.*)?$/)){g={cos:[...new Set(m[1])].join(''),bets:[]};t.groups.push(g);sec='bets';continue}
   if(sec==='bets'&&(m=ln.match(/^(\d{6})\s*=\s*([\d.]+)\s*\(6D\)/i))){t.six+=(+m[2])*((g&&g.cos.length)||1);if(!g){g={cos:'',bets:[],extra:[]};t.groups.push(g)}(g.extra=g.extra||[]).push(ln);continue}
   if(sec==='bets'&&(m=ln.match(/^[\[(]?(\d{4})[\])]?\s*(?:[=:~\-]|\s)\s*(.+)$/))&&(/=/.test(ln)||/^(\d+(?:\.\d+)?\s*[BSA]|[BS]\s*\d)/i.test(m[2]))){
@@ -282,6 +284,9 @@ function mergeRaw(A0,B0){
  return (cut>=0?[...A.slice(0,cut),...B]:[...A,...B]).join('\n');
 }
 
+const gCost=g=>g.bets.reduce((x,b)=>x+(b.big+b.small+b.a)*(b.mode==='box'?perms(b.num):1),0);
+const breakdown=t=>t.groups.filter(g=>g.bets.length).map(g=>`<span class="bk"><b>${esc(g.cos||'没有公司')}</b> 每家 ${rm(gCost(g))} × ${g.cos.length||0} 家 = ${rm(gCost(g)*(g.cos.length||0))}</span>`).join('')+(t.six?`<span class="bk"><b>6D</b> ${rm(t.six)}</span>`:'')+(t.dates.length>1?`<span class="bk">× ${t.dates.length} 天</span>`:'');
+const betSig=t=>t.dates.join(',')+'|'+t.groups.map(g=>g.cos+':'+g.bets.map(b=>b.num+b.mode+b.big+'/'+b.small+'/'+b.a).sort().join(',')).sort().join(';');
 /* ---------- checking ---------- */
 function resArr(r,c){const x=r&&r[c];return x?{t:nums4(x.t),s:nums4(x.s),c:nums4(x.c)}:null}
 function check(t,ov,day){
@@ -327,7 +332,9 @@ function renderTickets(list){
  box.innerHTML=list.map((x,i)=>{
   const {d,t,r,stake,net}=x;const cos=t.groups.map(g=>g.cos).filter(Boolean).join(' / ');
   if(d.edited){t.warn=t.warn.filter(w=>!/GT/.test(w));t.warn.push('号码或价钱手动改过')}
-  const dup=t.id&&tickets.some(o=>o.id!==d.id&&headId(o.raw)===t.id);const prob=dup||t.warn.some(w=>!/6D 只算|已取消|手动改过/.test(w));
+  const dup=t.id&&tickets.some(o=>o.id!==d.id&&headId(o.raw)===t.id);
+  const sig=t.count?betSig(t):'';const same=sig&&tickets.find(o=>o.id!==d.id&&(o.created||0)<(d.created||0)&&betSig(parseTicket(o.raw,o.date))===sig);
+  if(same)t.warn.unshift('跟另一张'+(headId(same.raw)?' #'+headId(same.raw):'')+' 的号码和价钱完全一样，可能重复上传，总数会多算');const prob=dup||same||t.warn.some(w=>!/6D 只算|已取消|手动改过/.test(w));
   const wins=r.wins.length?`<table class="wt"><thead><tr><th>号码</th><th>公司 · 奖</th><th class="n">金额 RM</th></tr></thead><tbody>${r.wins.map(w=>`<tr><td><span class="ball">${esc(w.num)}</span><div class="muted">开 ${esc(w.res)}</div></td><td><span class="cd" style="--c:${COL[w.c]}"></span>${esc(CO[w.c])}<div class="muted">${esc(w.tier)}</div></td><td class="n"><input inputmode="decimal" data-ov="${esc(w.key)}" value="${w.amt}" aria-label="${esc(w.num)} 金额">${w.ov?`<div class="ov">已改（原本 ${w.calc}）<button class="ghost small" data-reset="${esc(w.key)}">还原</button></div>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">没有中。</p>';
   return `<details class="tk" data-id="${esc(d.id)}"${open.has(d.id)?' open':''}>
   <summary${t.cancelled?' style="opacity:.55"':''}><span class="t1">第 ${i+1} 张${t.time?' · '+esc(t.time):''}${t.id?' <span class="muted">#'+esc(t.id)+'</span>':''}${t.cancelled?' · 已取消':''}${d.checked?' <span class="rv-ok">✓ 已检查</span>':prob?' <span class="bad">· 要检查</span>':''}</span>
@@ -341,6 +348,7 @@ function renderTickets(list){
    <div class="blk"><h4>截图</h4><div class="shots">${(d.imgs||[]).map(id=>`<img src="${esc(__imgUrl(id))}" alt="票的截图" data-big loading="lazy">`).join('')||'<span class="muted">这张没有存截图</span>'}</div>
     ${assets?'<button class="ghost small" data-act="addimg" style="margin-top:8px">＋ 加截图</button>':''}</div>
    <div class="blk"><h4>中奖</h4>${wins}</div>
+   <div class="blk"><h4>下注怎么算</h4><div class="bks">${breakdown(t)}</div>${t.gt!=null?`<div class="muted" style="margin-top:4px">合计 ${rm(t.cost)} · 票上 GT ${rm(t.gt)} ${Math.abs(t.gt-t.cost)<.001?'<span class="win">✓</span>':'<span class="bad">✗ 差 '+rm(Math.abs(t.gt-t.cost))+'</span>'}</div>`:''}${same?'<div class="row" style="margin-top:8px"><button class="ghost small" data-act="del">删除这张重复的</button></div>':''}</div>
    <div class="blk"><h4>下注金额</h4><div class="stk"><input inputmode="decimal" data-stake value="${r2(d.stake!=null?d.stake:t.cost)}" aria-label="下注金额">${t.dates.length>1?`<span class="muted">整张，分 ${t.dates.length} 天算</span>`:''}${d.stake!=null?`<span class="ov muted">已改（算出来 ${rm(t.cost)}）</span><button class="ghost small" data-stakereset>还原</button>`:'<span class="muted">按票算的</span>'}</div></div>
    <details class="blk"><summary>改号码和价钱</summary>${t.groups.map((g,gi)=>`<div class="be" data-g="${gi}">
      <label class="muted">公司代号 <input class="co-in" value="${esc(g.cos)}" aria-label="公司代号"></label>
@@ -366,6 +374,7 @@ function rvSlide(x,i,n){
    ${d.checked?'<span class="rv-ok">✓ 已检查</span>':''}</div>
   <div class="rv-shot">${(d.imgs||[]).map(id=>`<img src="${esc(__imgUrl(id))}" alt="票的截图" data-big loading="lazy">`).join('')||'<p class="muted">这张没有截图</p>'}</div>
   <div class="rv-gt ${ok?'good':'badgt'}" data-gt="${t.gt??''}">算出来 <b class="rv-cost">${rm(t.cost)}</b>${t.gt!=null?` · 票上 GT <b>${rm(t.gt)}</b>`:' · 票上没有 GT'} <span class="rv-flag">${t.gt==null?'':ok?'✓ 对得上':'✗ 对不上'}</span></div>
+  <div class="bks rv-bk">${breakdown(t)}</div>
   ${warn.filter(w=>!/GT/.test(w)).length?'<p class="warn">'+warn.filter(w=>!/GT/.test(w)).map(esc).join('；')+'</p>':''}
   ${t.groups.map((g,gi)=>`<div class="be" data-g="${gi}"><label class="muted">公司 <input class="co-in" value="${esc(g.cos)}" aria-label="公司代号"></label>
    <table><thead><tr><th>号码</th><th>Big</th><th>Small</th><th>A</th><th>方式</th><th></th></tr></thead><tbody>${g.bets.map(betRow).join('')}</tbody></table>
@@ -389,7 +398,7 @@ function renderRv(force){
 }
 function rvRecalc(art){const d=tickets.find(x=>x.id===art.dataset.id);if(!d)return;const t=parseTicket(d.raw,d.date);
  const raw=rebuildRaw(d.raw,readGroups(art,t));const t2=parseTicket(raw,d.date);const gt=t2.gt;const ok=gt!=null&&Math.abs(gt-t2.cost)<.001;
- art.querySelector('.rv-cost').textContent=rm(t2.cost);const g=art.querySelector('.rv-gt');g.classList.toggle('good',ok);g.classList.toggle('badgt',!ok);g.querySelector('.rv-flag').textContent=gt==null?'':ok?'✓ 对得上':'✗ 对不上'}
+ art.querySelector('.rv-cost').textContent=rm(t2.cost);const bk=art.querySelector('.rv-bk');if(bk)bk.innerHTML=breakdown(t2);const g=art.querySelector('.rv-gt');g.classList.toggle('good',ok);g.classList.toggle('badgt',!ok);g.querySelector('.rv-flag').textContent=gt==null?'':ok?'✓ 对得上':'✗ 对不上'}
 {
  const tr=$('rvTrack');let tmr=null;
  tr.addEventListener('scroll',()=>{clearTimeout(tmr);tmr=setTimeout(()=>{const w=tr.clientWidth||1;const n=Math.round(tr.scrollLeft/w);if(n!==rvIdx){rvIdx=n;rvTop()}rvBar()},80)});
