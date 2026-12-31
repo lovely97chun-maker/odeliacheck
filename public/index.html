@@ -302,6 +302,9 @@ function mergeRaw(A0,B0){
 const gCost=g=>g.bets.reduce((x,b)=>x+(b.big+b.small+b.a)*(b.mode==='box'?perms(b.num):1),0);
 const breakdown=t=>t.groups.filter(g=>g.bets.length).map(g=>`<span class="bk"><b>${esc(g.cos||'没有公司')}</b> 每家 ${rm(gCost(g))} × ${g.cos.length||0} 家 = ${rm(gCost(g)*(g.cos.length||0))}</span>`).join('')+(t.six?`<span class="bk"><b>6D</b> ${rm(t.six)}</span>`:'')+(t.dates.length>1?`<span class="bk">× ${t.dates.length} 天</span>`:'');
 const betSig=t=>t.dates.join(',')+'|'+t.groups.map(g=>g.cos+':'+g.bets.map(b=>b.num+b.mode+b.big+'/'+b.small+'/'+b.a).sort().join(',')).sort().join(';');
+// score an OCR reading: best when the computed stake equals the ticket's GT
+window.__ocrScore=txt=>{const t=parseTicket(txt,today());const ok=t.count>0&&t.gt!=null&&Math.abs(t.gt-t.cost)<.001;
+ const diff=t.gt!=null?Math.abs(t.gt-t.cost)/Math.max(1,t.gt):1;return{ok,score:(ok?1000:0)+t.count*2+(t.id?5:0)+(t.gt!=null?10:0)-diff*50-t.warn.filter(w=>/没有公司/.test(w)).length*5}};
 /* ---------- checking ---------- */
 function resArr(r,c){const x=r&&r[c];return x?{t:nums4(x.t),s:nums4(x.s),c:nums4(x.c)}:null}
 function check(t,ov,day,R0){

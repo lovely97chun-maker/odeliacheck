@@ -98,15 +98,24 @@
   }
   async function acquire() { await loadPool(); const free = pool.find(x => !x.busy); if (free) { free.busy = true; return free; } return new Promise(r => waiters.push(r)); }
   function release(slot) { slot.cb = null; const nx = waiters.shift(); if (nx) nx(slot); else slot.busy = false; }
-  async function prep(blob) {
-    // upscale small screenshots, grayscale + contrast, so Tesseract reads better
+  // preprocessing variants; mode: 'soft' contrast stretch, 'otsu' black/white, 'none' grey only
+  async function prep(blob, v = {}) {
     try {
       const bm = await createImageBitmap(blob);
-      const k = bm.width < 800 ? Math.min(2, 1000 / bm.width) : bm.width > 1300 ? 1300 / bm.width : 1;
+      let k = bm.width < 800 ? Math.min(2, 1000 / bm.width) : bm.width > 1300 ? 1300 / bm.width : 1;
+      if (v.scale) k *= v.scale;
       const c = document.createElement('canvas'); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k);
       const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(bm, 0, 0, c.width, c.height);
-      const im = x.getImageData(0, 0, c.width, c.height), d = im.data;
-      for (let i = 0; i < d.length; i += 4) { let g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; g = g > 170 ? 255 : g < 90 ? 0 : (g - 90) * 3.19; d[i] = d[i + 1] = d[i + 2] = g; }
+      const im = x.getImageData(0, 0, c.width, c.height), d = im.data, n = d.length / 4;
+      const g = new Uint8ClampedArray(n);
+      for (let i = 0; i < n; i++) g[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+      let th = 128;
+      if (v.mode === 'otsu') { const h = new Array(256).fill(0); for (let i = 0; i < n; i++) h[g[i]]++; let sum = 0; for (let i = 0; i < 256; i++) sum += i * h[i];
+        let sB = 0, wB = 0, best = 0; for (let t = 0; t < 256; t++) { wB += h[t]; if (!wB) continue; const wF = n - wB; if (!wF) break; sB += t * h[t]; const mB = sB / wB, mF = (sum - sB) / wF, between = wB * wF * (mB - mF) * (mB - mF); if (between > best) { best = between; th = t; } } }
+      for (let i = 0; i < n; i++) { let y = g[i];
+        if (v.mode === 'otsu') y = y > th ? 255 : 0;
+        else if (v.mode !== 'none') y = y > 170 ? 255 : y < 90 ? 0 : (y - 90) * 3.19;
+        d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = y; }
       x.putImageData(im, 0, 0);
       return await new Promise(r => c.toBlob(b => r(b || blob), 'image/png'));
     } catch (e) { return blob; }
@@ -148,14 +157,31 @@
     return out.join('\n');
   }
   window.__fixOCR = fixOCR;
+  // Accuracy first: read the screenshot several ways and keep the reading whose total matches the ticket's GT.
+  const VARIANTS = [
+    { mode: 'soft', psm: '3' },
+    { mode: 'otsu', psm: '6' },
+    { mode: 'soft', psm: '6', scale: 1.5 },
+    { mode: 'none', psm: '4' },
+    { mode: 'otsu', psm: '4', scale: 1.8 },
+  ];
   async function sample(prompt, opts = {}) {
     if (!opts.images || !opts.images.length) throw new Error('这个版本只用来读截图');
-    const img = await prep(opts.images[0]);
     const slot = await acquire();
+    let best = null;
     try {
-      slot.cb = p => opts.onText && opts.onText({ text: 'x'.repeat(Math.round(p * 400)), delta: '' });
-      const { data } = await slot.w.recognize(img);
-      return { text: fixOCR(data.text || ''), truncated: false };
+      for (let vi = 0; vi < VARIANTS.length; vi++) {
+        const v = VARIANTS[vi];
+        const img = await prep(opts.images[0], v);
+        await slot.w.setParameters({ tessedit_pageseg_mode: v.psm });
+        slot.cb = p => opts.onText && opts.onText({ text: 'x'.repeat(Math.round(((vi + p) / VARIANTS.length) * 400)), delta: '' });
+        const { data } = await slot.w.recognize(img);
+        const text = fixOCR(data.text || '');
+        const sc = window.__ocrScore ? window.__ocrScore(text) : { ok: true, score: 0 };
+        if (!best || sc.score > best.sc.score) best = { text, sc };
+        if (sc.ok) break;                       // total matches GT: good enough
+      }
+      return { text: best.text, truncated: false, matched: best.sc.ok };
     } finally { release(slot); }
   }
   loadPool().catch(() => {}); // start downloading the OCR engine as soon as the page opens
