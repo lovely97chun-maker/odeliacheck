@@ -79,25 +79,30 @@
   };
 
   /* ---------- free OCR with Tesseract.js ---------- */
-  let workerP = null, progressCb = null;
   function loadScript(src) { return new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => bad(new Error('载入文字辨识失败，请检查网络')); document.head.appendChild(s); }); }
-  async function getWorker() {
-    if (!workerP) workerP = (async () => {
+  // two OCR workers so two screenshots are read at the same time
+  const pool = [], waiters = [];
+  let poolP = null;
+  function loadPool() {
+    if (!poolP) poolP = (async () => {
       if (!window.Tesseract) await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
-      const w = await Tesseract.createWorker('eng', 1, { logger: m => { if (progressCb && m.status === 'recognizing text') progressCb(m.progress); } });
-      await w.setParameters({
-        tessedit_char_whitelist: '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz=()[]/*.:+- ',
-        preserve_interword_spaces: '1',
-      });
-      return w;
+      const n = Math.min(2, Math.max(1, (navigator.hardwareConcurrency || 2) >> 1));
+      for (let i = 0; i < n; i++) {
+        const slot = { busy: false, cb: null };
+        slot.w = await Tesseract.createWorker('eng', 1, { logger: m => { if (slot.cb && m.status === 'recognizing text') slot.cb(m.progress); } });
+        await slot.w.setParameters({ tessedit_char_whitelist: '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz=()[]/*.:+- ', preserve_interword_spaces: '1' });
+        pool.push(slot);
+      }
     })();
-    return workerP;
+    return poolP;
   }
+  async function acquire() { await loadPool(); const free = pool.find(x => !x.busy); if (free) { free.busy = true; return free; } return new Promise(r => waiters.push(r)); }
+  function release(slot) { slot.cb = null; const nx = waiters.shift(); if (nx) nx(slot); else slot.busy = false; }
   async function prep(blob) {
     // upscale small screenshots, grayscale + contrast, so Tesseract reads better
     try {
       const bm = await createImageBitmap(blob);
-      const k = bm.width < 1100 ? Math.min(2.2, 1400 / bm.width) : 1;
+      const k = bm.width < 800 ? Math.min(2, 1000 / bm.width) : bm.width > 1300 ? 1300 / bm.width : 1;
       const c = document.createElement('canvas'); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k);
       const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(bm, 0, 0, c.width, c.height);
       const im = x.getImageData(0, 0, c.width, c.height), d = im.data;
@@ -145,12 +150,15 @@
   window.__fixOCR = fixOCR;
   async function sample(prompt, opts = {}) {
     if (!opts.images || !opts.images.length) throw new Error('这个版本只用来读截图');
-    const w = await getWorker();
-    progressCb = p => opts.onText && opts.onText({ text: 'x'.repeat(Math.round(p * 400)), delta: '' });
-    const { data } = await w.recognize(await prep(opts.images[0]));
-    progressCb = null;
-    return { text: fixOCR(data.text || ''), truncated: false };
+    const img = await prep(opts.images[0]);
+    const slot = await acquire();
+    try {
+      slot.cb = p => opts.onText && opts.onText({ text: 'x'.repeat(Math.round(p * 400)), delta: '' });
+      const { data } = await slot.w.recognize(img);
+      return { text: fixOCR(data.text || ''), truncated: false };
+    } finally { release(slot); }
   }
+  loadPool().catch(() => {}); // start downloading the OCR engine as soon as the page opens
   sample.limits = async () => ({ images: true, webSearch: true });
   sample.json = async () => { throw new Error('not used'); };
 

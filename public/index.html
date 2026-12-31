@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>发财对奖簿</title>
-<meta name="claude:search" content="A 4D lottery ticket checker in Chinese with number and ticket search, a swipe-through review mode for checking each ticket against its screenshot, tabs for tickets, adding tickets, results, payout rates and history. Upload ticket screenshots or paste ticket text, and it checks iBox, Big, Small and A bets against each company's draw results and totals stake, winnings and profit per day. Each ticket keeps its screenshots, and every bet price, stake, prize amount, result and rate can be edited, like a betting slip ledger.">
+<meta name="claude:search" content="A 4D lottery ticket checker in Chinese with a photo quick-check that shows wins without saving, number and ticket search, a swipe-through review mode for checking each ticket against its screenshot, tabs for tickets, adding tickets, results, payout rates and history. Upload ticket screenshots or paste ticket text, and it checks iBox, Big, Small and A bets against each company's draw results and totals stake, winnings and profit per day. Each ticket keeps its screenshots, and every bet price, stake, prize amount, result and rate can be edited, like a betting slip ledger.">
 <script src="/shim.js"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&family=Noto+Sans+SC:wght@400;700&family=ZCOOL+QingKe+HuangYou&display=swap">
 <link rel="stylesheet" href="/theme.css">
@@ -51,6 +51,8 @@ table{border-collapse:collapse;width:100%}td,th{padding:10px 8px;border-bottom:1
 .rv-win{margin:10px 0;font-size:14px;line-height:2}
 .rv-act{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
 .rv-ok{color:var(--win);font-weight:700;font-size:14px}
+.qk-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}.qk-btns .camb{margin-top:0}.ghostb{background:transparent!important;color:var(--ink)!important;border:2px solid var(--line)}
+.qk{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;margin-top:12px;padding:12px;border-radius:16px;background:var(--paper,var(--card));box-shadow:0 1px 0 var(--line),0 4px 12px rgba(0,0,0,.06)}.qk img{width:72px;height:100px;object-fit:cover;object-position:top;border-radius:10px;border:1px solid var(--line);cursor:zoom-in}.qk textarea{margin-top:6px}
 .camb{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:10px;min-height:52px;border-radius:16px;background:var(--red,#c8102e);color:#fff;font-weight:700;font-size:17px;cursor:pointer}
 .jw{margin-top:8px;padding:8px 10px;border-radius:12px;font-size:14px;line-height:2}.jw.yes{background:light-dark(#fff6d8,#2c2210)}.jw.yes b{color:var(--win);font-size:17px}.jw.no{background:light-dark(#f3eeea,#251a1b);color:var(--mute)}.jw.wait{background:light-dark(#eef3ff,#16203a)}
 .dupn{display:inline-block;margin-left:4px;padding:1px 8px;border-radius:999px;background:light-dark(#fff1c7,#3a2c0c);color:light-dark(#7a5600,#f3d27a);font-size:13px;font-weight:700}
@@ -95,6 +97,7 @@ main .wrap{padding-top:20px;padding-bottom:60px}
 </header>
 <nav class="tabs" aria-label="分页"><div class="wrap" role="tablist">
  <button role="tab" data-tab="tk" aria-selected="true">票</button>
+ <button role="tab" data-tab="qk" aria-selected="false">拍照查奖</button>
  <button role="tab" data-tab="rv" aria-selected="false">逐张检查</button>
  <button role="tab" data-tab="add" aria-selected="false">＋ 加票</button>
  <button role="tab" data-tab="res" aria-selected="false">成绩</button>
@@ -144,6 +147,13 @@ main .wrap{padding-top:20px;padding-bottom:60px}
 .draft .st{font-size:14px;margin:6px 0 0}
 .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:#2fbf71;width:0}
 </style>
+ <section class="pane" id="p-qk" hidden>
+  <p class="muted" style="margin:0 0 10px">只看中了什么，<b>不会存进记录</b>。要存的话，看完再按「存进记录」。</p>
+  <div class="qk-btns"><label class="camb" for="qkCam">拍照查奖</label><label class="camb ghostb" for="qkFile">选截图查奖</label></div>
+  <input type="file" id="qkCam" accept="image/*" capture="environment" hidden>
+  <input type="file" id="qkFile" accept="image/*" multiple hidden>
+  <div id="qkList"></div>
+ </section>
  <section class="pane" id="p-rv" hidden>
   <div class="rv-bar">
    <button class="ghost rv-nav" id="rvPrev" aria-label="上一张">‹</button>
@@ -294,8 +304,8 @@ const breakdown=t=>t.groups.filter(g=>g.bets.length).map(g=>`<span class="bk"><b
 const betSig=t=>t.dates.join(',')+'|'+t.groups.map(g=>g.cos+':'+g.bets.map(b=>b.num+b.mode+b.big+'/'+b.small+'/'+b.a).sort().join(',')).sort().join(';');
 /* ---------- checking ---------- */
 function resArr(r,c){const x=r&&r[c];return x?{t:nums4(x.t),s:nums4(x.s),c:nums4(x.c)}:null}
-function check(t,ov,day){
- const r=results[day];const out={wins:[],total:0,missing:new Set()};
+function check(t,ov,day,R0){
+ const r=R0||results[day];const out={wins:[],total:0,missing:new Set()};
  for(const g of t.groups)for(const c of g.cos){
   const R=resArr(r,c);if(!R||!R.t.length){out.missing.add(c);continue}
   for(const b of g.bets){
@@ -512,6 +522,54 @@ function goTicket(id,day){$('q').value='';search();$('day').value=day;resDirty=f
  const e=document.querySelector(`.tk[data-id="${CSS.escape(id)}"]`);if(e){e.open=true;e.classList.add('hl');e.scrollIntoView({block:'center'});setTimeout(()=>e.classList.remove('hl'),2500)}}
 $('found').addEventListener('click',e=>{const c=e.target.closest('.fd');if(c)goTicket(c.dataset.id,c.dataset.day)});
 $('found').addEventListener('keydown',e=>{const c=e.target.closest('.fd');if(c&&(e.key==='Enter'||e.key===' ')){e.preventDefault();goTicket(c.dataset.id,c.dataset.day)}});
+
+/* ---------- quick check: photo -> wins, nothing saved ---------- */
+const qkJobs=[],qkRes={};
+async function qkResults(day,codes){
+ const have=results[day]||{};const need=codes.filter(c=>!have[c]&&!(qkRes[day]||{})[c]);
+ if(need.length&&window.__fetchResults){try{const v=await window.__fetchResults(day,need);const r=v&&v.results||{};qkRes[day]={...(qkRes[day]||{})};for(const c in r)qkRes[day][c]={t:(r[c].t||[]).join(' '),s:(r[c].s||[]).join(' '),c:(r[c].c||[]).join(' ')}}catch(e){}}
+ return {...(qkRes[day]||{}),...have};
+}
+async function qkEval(j){
+ const t=parseTicket(j.raw,today());j.t=t;j.days=[];
+ for(const day of t.dates){const codes=[...new Set(t.groups.flatMap(g=>[...g.cos]))];const R=await qkResults(day,codes);
+  const fetched=Object.keys(qkRes[day]||{}).some(c=>codes.includes(c)&&!(results[day]||{})[c]);
+  j.days.push({day,r:check(t,null,day,R),fetched})}
+}
+function qkCard(j,i){
+ const head=`<b>${j.t&&j.t.id?'#'+esc(j.t.id):'第 '+(i+1)+' 张'}</b>`;
+ let body='';
+ if(j.state==='read')body=`<div class="muted">${esc(j.msg||'正在辨识文字…')}</div><div class="bar"><i style="width:${j.pct||5}%"></i></div>`;
+ else if(j.state==='err')body=`<div class="bad">${esc(j.msg||'读不到')}</div>`;
+ else if(j.t){const t=j.t;
+  body=`<div class="muted">${t.count} 个号码 · 下注 ${rm(t.cost)}${t.gt!=null?' · GT '+rm(t.gt)+(Math.abs(t.gt-t.cost)<.001?' ✓':' <span class="bad">✗ 对不上，可能读错</span>'):''}</div>`+
+  j.days.map(({day,r,fetched})=>{const dd=day.slice(5).replace('-','/');
+   if(r.missing.size&&!r.wins.length)return `<div class="jw wait">${dd} 还没有成绩${r.missing.size?'（'+[...r.missing].map(c=>esc(CO[c])).join('、')+'）':''}，可能还没开彩</div>`;
+   const note=fetched?'<div class="muted" style="font-size:12px">成绩是刚从网上抓的，请对一下</div>':'';
+   if(r.wins.length)return `<div class="jw yes">${dd} 中奖 <b>${rm(r.total)}</b>${r.missing.size?'（还有几家没成绩）':''}<div>${r.wins.map(w=>`<span class="ball">${esc(w.num)}</span> <span class="cd" style="--c:${COL[w.c]}"></span>${esc(CO[w.c])} ${esc(w.tier)} ${rm(w.amt)}`).join('<br>')}</div>${note}</div>`;
+   return `<div class="jw no">${dd} 没中${r.missing.size?'（还有几家没成绩）':''}${note}</div>`}).join('')+
+  `<details><summary class="muted">看 / 改读到的文字</summary><textarea data-qk="${i}" rows="8">${esc(j.raw)}</textarea><button class="ghost small" data-qkre="${i}" style="margin-top:6px">重新对奖</button></details>
+  <div class="row" style="margin-top:8px">${j.saved?'<span class="win">已存进记录</span>':`<button class="small" data-qksave="${i}">存进记录</button>`}<button class="ghost small" data-qkrm="${i}">移除</button></div>`}
+ return `<div class="qk">${j.url?`<img src="${esc(j.url)}" alt="截图" data-big>`:'<span></span>'}<div>${head}${body}</div></div>`;
+}
+function renderQk(){$('qkList').innerHTML=qkJobs.map(qkCard).join('')}
+async function qkRun(files){
+ if(!files.length)return;if(!sample){$('qkList').insertAdjacentHTML('afterbegin','<p class="bad">文字辨识还没准备好，请等一下再试。</p>');return}
+ const mine=[];for(const f of files){const j={state:'read',pct:5};try{j.blob=await shrink(f)}catch(e){j.blob=f}try{j.url=URL.createObjectURL(j.blob)}catch(e){}qkJobs.unshift(j);mine.push(j)}
+ renderQk();
+ await Promise.all(mine.map(async j=>{
+  try{const res=await sample(PROMPT,{images:[j.blob],onText:({text})=>{j.pct=Math.min(95,15+text.length/5);renderQk()}});
+   j.raw=res.text.trim();j.state='ok';await qkEval(j)}catch(e){j.state='err';j.msg='读不到：'+((e&&e.message)||'')}
+  renderQk()}));
+}
+$('qkCam').addEventListener('change',e=>{qkRun([...e.target.files]);e.target.value=''});
+$('qkFile').addEventListener('change',e=>{qkRun([...e.target.files]);e.target.value=''});
+$('qkList').addEventListener('click',async e=>{
+ const re=e.target.closest('[data-qkre]');if(re){const j=qkJobs[+re.dataset.qkre];j.raw=$('qkList').querySelector(`[data-qk="${re.dataset.qkre}"]`).value;await qkEval(j);renderQk();return}
+ const rmv=e.target.closest('[data-qkrm]');if(rmv){qkJobs.splice(+rmv.dataset.qkrm,1);renderQk();return}
+ const sv=e.target.closest('[data-qksave]');if(sv){const j=qkJobs[+sv.dataset.qksave];if(!db)return;sv.disabled=true;
+  jobs.push({state:'ok',raw:j.raw,blob:j.blob,url:j.url});await flush();j.saved=true;renderQk();render()}
+});
 
 /* ---------- add tickets ---------- */
 async function shrink(file){
