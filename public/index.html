@@ -51,6 +51,7 @@ table{border-collapse:collapse;width:100%}td,th{padding:10px 8px;border-bottom:1
 .rv-win{margin:10px 0;font-size:14px;line-height:2}
 .rv-act{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
 .rv-ok{color:var(--win);font-weight:700;font-size:14px}
+.dupn{display:inline-block;margin-left:4px;padding:1px 8px;border-radius:999px;background:light-dark(#fff1c7,#3a2c0c);color:light-dark(#7a5600,#f3d27a);font-size:13px;font-weight:700}
 .bks{display:flex;flex-direction:column;gap:4px;font-size:14px}.bk b{display:inline-block;min-width:64px}.rv-bk{margin:0 0 8px}
 </style>
 </head>
@@ -344,12 +345,13 @@ function renderTickets(list){
   if(same)t.warn.unshift('跟另一张'+(headId(same.raw)?' #'+headId(same.raw):'')+' 的号码和价钱一样，单号不同，如果是同一张票请删掉一张');const prob=!t.dupOf&&(dup||same||t.warn.some(w=>!/6D 只算|照样算钱|手动改过/.test(w)));
   const wins=r.wins.length?`<table class="wt"><thead><tr><th>号码</th><th>公司 · 奖</th><th class="n">金额 RM</th></tr></thead><tbody>${r.wins.map(w=>`<tr><td><span class="ball">${esc(w.num)}</span><div class="muted">开 ${esc(w.res)}</div></td><td><span class="cd" style="--c:${COL[w.c]}"></span>${esc(CO[w.c])}<div class="muted">${esc(w.tier)}</div></td><td class="n"><input inputmode="decimal" data-ov="${esc(w.key)}" value="${w.amt}" aria-label="${esc(w.num)} 金额">${w.ov?`<div class="ov">已改（原本 ${w.calc}）<button class="ghost small" data-reset="${esc(w.key)}">还原</button></div>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">没有中。</p>';
   return `<details class="tk" data-id="${esc(d.id)}"${open.has(d.id)?' open':''}>
-  <summary><span class="t1">第 ${i+1} 张${t.time?' · '+esc(t.time):''}${t.id?' <span class="muted">#'+esc(t.id)+'</span>':''}${t.cancelled?' · 写取消':''}${t.dupOf?' · 重复，不算':''}${d.checked?' <span class="rv-ok">✓ 已检查</span>':prob?' <span class="bad">· 要检查</span>':''}</span>
+  <summary><span class="t1">第 ${i+1} 张${t.time?' · '+esc(t.time):''}${t.id?' <span class="muted">#'+esc(t.id)+'</span>':''}${t.cancelled?' · 写取消':''}${t.dupOf?' <span class="dupn">重复 · 跟 #'+esc(headId((tickets.find(o=>o.id===t.dupOf)||{}).raw||'')||'另一张')+' 一样，不算</span>':''}${d.checked?' <span class="rv-ok">✓ 已检查</span>':prob?' <span class="bad">· 要检查</span>':''}</span>
    <span class="amt ${r.total>0?'win':''}">${rm(r.total)}<small>中奖</small></span>
    <span class="t2">${t.groups.map(g=>g.cos).filter(Boolean).map(c=>`<span class="chip">${esc(c)}</span>`).join(' ')||'—'} · ${t.count} 个号码${t.dates.length>1?' · 连 '+t.dates.length+' 天':''} · 下注 ${rm(stake)} · <span class="${net>=0?'win':'bad'}">${net>=0?'赢':'亏'} ${rm(Math.abs(net))}</span>${r.missing.size?' · 缺成绩':''}</span></summary>
   <div class="body">
    ${t.warn.length||dup?'<p class="warn">'+[...(dup?['跟另一张是同一个票号，可能是同一张票分开上传']:[]),...t.warn].map(esc).join('；')+'</p>':''}
    ${dup?'<div class="row" style="margin-top:8px"><button class="small" data-act="mergedup">把同票号的合成一张</button></div>':''}
+   ${t.dupOf||same?`<div class="row" style="margin-top:8px"><button class="small" data-goto="${esc(t.dupOf||same.id)}">看一样的那张（#${esc(headId((tickets.find(o=>o.id===(t.dupOf||same.id))||{}).raw||'')||'—')}）</button></div>`:''}
    ${!t.id&&!dup?'<div class="row" style="margin-top:8px"><button class="small" data-act="mergeprev">并到上一张</button></div>':''}
    ${r.missing.size?`<p class="muted">还没有成绩：${[...r.missing].map(c=>esc(CO[c])).join('、')}</p>`:''}
    <div class="blk"><h4>截图</h4><div class="shots">${(d.imgs||[]).map(id=>`<img src="${esc(__imgUrl(id))}" alt="票的截图" data-big loading="lazy">`).join('')||'<span class="muted">这张没有存截图</span>'}</div>
@@ -462,6 +464,7 @@ box.addEventListener('change',e=>{
 box.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT')e.target.blur()});
 box.addEventListener('focusout',e=>{if(e.target.tagName==='INPUT')setTimeout(render,50)});
 box.addEventListener('click',async e=>{
+ const go=e.target.closest('[data-goto]');if(go){const o=tickets.find(x=>x.id===go.dataset.goto);if(o)goTicket(o.id,parseTicket(o.raw,o.date).date);return}
  const tk=e.target.closest('.tk');if(!tk)return;const id=tk.dataset.id,d=tickets.find(x=>x.id===id);if(!d)return;
  const b=e.target.closest('button');if(!b)return;
  if(b.dataset.reset){const ov={...(d.ov||{})};delete ov[b.dataset.reset];upd(id,{ov})}
