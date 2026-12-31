@@ -51,6 +51,8 @@ table{border-collapse:collapse;width:100%}td,th{padding:10px 8px;border-bottom:1
 .rv-win{margin:10px 0;font-size:14px;line-height:2}
 .rv-act{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
 .rv-ok{color:var(--win);font-weight:700;font-size:14px}
+.camb{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:10px;min-height:52px;border-radius:16px;background:var(--red,#c8102e);color:#fff;font-weight:700;font-size:17px;cursor:pointer}
+.jw{margin-top:8px;padding:8px 10px;border-radius:12px;font-size:14px;line-height:2}.jw.yes{background:light-dark(#fff6d8,#2c2210)}.jw.yes b{color:var(--win);font-size:17px}.jw.no{background:light-dark(#f3eeea,#251a1b);color:var(--mute)}.jw.wait{background:light-dark(#eef3ff,#16203a)}
 .dupn{display:inline-block;margin-left:4px;padding:1px 8px;border-radius:999px;background:light-dark(#fff1c7,#3a2c0c);color:light-dark(#7a5600,#f3d27a);font-size:13px;font-weight:700}
 .bks{display:flex;flex-direction:column;gap:4px;font-size:14px}.bk b{display:inline-block;min-width:64px}.rv-bk{margin:0 0 8px}
 </style>
@@ -152,8 +154,10 @@ main .wrap{padding-top:20px;padding-bottom:60px}
   <div class="rv-track" id="rvTrack" tabindex="0" aria-label="票，左右滑动"></div>
  </section>
  <section class="pane" id="p-add" hidden>
-  <label class="up" id="drop" for="file">选截图 / 拍照<small>可以一次选很多张，读好会自动保存。用免费文字辨识，读完请看一下有没有红字</small></label>
+  <label class="up" id="drop" for="file">选截图<small>可以一次选很多张，读好会自动保存。用免费文字辨识，读完请看一下有没有红字</small></label>
   <input type="file" id="file" accept="image/*" multiple hidden>
+  <label class="camb" for="cam">拍照对奖</label>
+  <input type="file" id="cam" accept="image/*" capture="environment" hidden>
   <p class="muted" id="readMsg"></p>
   <div id="drafts"></div>
   <details style="margin-top:16px"><summary>或者直接贴文字</summary>
@@ -330,7 +334,7 @@ function render(){
  $('sNet').textContent=(net>=0?'+':'−')+rm(Math.abs(net));
  $('sNetBox').className='net '+(list.length?(net>=0?'pos':'neg'):'');
  const nc=list.filter(x=>x.t.cancelled).length;$('sNote').textContent=(!list.length?'这天还没有票，按「＋ 加票」。':pend?`${list.length} 张票，${pend} 张还缺成绩，到「成绩」去填。`:`${list.length} 张票，全部对好了。`)+(nc?` 其中 ${nc} 张写取消，照样算钱。`:'');
- renderTickets(list);renderHist();if(tab==='rv')renderRv();
+ renderTickets(list);renderHist();if(tab==='rv')renderRv();if(typeof jobs!=='undefined'&&jobs.length&&tab==='add')renderJobs();
 }
 function renderTickets(list){
  const box=$('tickets');
@@ -521,6 +525,13 @@ const PROMPT='这是一张马来西亚 4D 马票的截图。把票上的文字�
 /* each uploaded screenshot = one job: read -> merge -> auto save, with a visible status line */
 let jobs=[];
 const ST={pending:'等上半部',prep:'准备中',wait:'排队中',read:'读取中',ok:'读好了',saving:'保存中',saved:'已保存',merged:'已合并',dup:'已经有了',err:'读不到'};
+function jobWins(j){
+ if(!['saved','merged','dup'].includes(j.state)||!j.saved)return '';const d=tickets.find(x=>x.id===j.saved);if(!d)return '';
+ const t=parseTicket(d.raw,d.date);return t.dates.map(day=>{const x=calc(d,day);const dd=day.slice(5).replace('-','/');
+  if(x.t.dupOf)return '';
+  if(x.r.missing.size&&!x.r.wins.length)return `<div class="jw wait">${dd} 还没有成绩 <button class="small" data-findres="${esc(day)}">去找成绩</button></div>`;
+  if(x.r.wins.length)return `<div class="jw yes">${dd} 中奖 <b>${rm(x.r.total)}</b>${x.r.missing.size?'（还有几家没成绩）':''}<div>${x.r.wins.map(w=>`<span class="ball">${esc(w.num)}</span> <span class="cd" style="--c:${COL[w.c]}"></span>${esc(CO[w.c])} ${esc(w.tier)} ${rm(w.amt)}`).join('<br>')}</div></div>`;
+  return `<div class="jw no">${dd} 没中</div>`}).join('')}
 function jobLine(j,i){
  const t=(j.finalRaw||j.raw)?parseTicket(j.finalRaw||j.raw,$('day').value):null;
  const tag=j.state==='saved'||j.state==='merged'||j.state==='dup'?'win':j.state==='err'?'bad':'muted';
@@ -533,6 +544,7 @@ function jobLine(j,i){
  return `<div class="job">${j.url?`<img src="${esc(j.url)}" alt="截图 ${i+1}" data-big>`:'<span></span>'}<div><b>第 ${i+1} 张</b> <span class="${tag}">${ST[j.state]}</span><div class="muted">${info}</div>
   ${j.state==='read'?`<div class="bar"><i style="width:${j.pct||5}%"></i></div>`:''}
   ${j.state==='err'?`<div class="row" style="margin-top:6px"><button class="small" data-retry="${i}">再读一次</button><button class="ghost small" data-manual="${i}">自己打字</button></div>`:''}
+  ${jobWins(j)}
   ${t&&t.warn.filter(w=>!/6D 只算/.test(w)).length&&(j.state==='saved'||j.state==='ok')?'<div class="bad" style="font-size:13px">'+t.warn.filter(w=>!/6D 只算/.test(w)).map(esc).join('；')+'</div>':''}</div></div>`;
 }
 function renderJobs(){
@@ -544,6 +556,7 @@ function renderJobs(){
 }
 const renderDrafts=renderJobs;
 $('drafts').addEventListener('click',e=>{
+ const fr=e.target.closest('[data-findres]');if(fr){$('day').value=fr.dataset.findres;resDirty=false;render();show('res');scrollTo({top:0});$('fetchRes').click();return}
  const r=e.target.closest('[data-retry]');if(r){const j=jobs[+r.dataset.retry];j.state='wait';j.tries=0;renderJobs();runJobs();return}
  const m=e.target.closest('[data-manual]');if(m){const j=jobs[+m.dataset.manual];drafts.push({raw:'',imgs:j.blob?[j.blob]:[]});jobs.splice(+m.dataset.manual,1);renderJobs();return}
  const x=e.target.closest('[data-rm]');if(x){drafts.splice(+x.dataset.rm,1);renderJobs()}});
@@ -631,6 +644,7 @@ const drop=$('drop');
 ['dragleave','drop'].forEach(x=>drop.addEventListener(x,()=>drop.classList.remove('on')));
 drop.addEventListener('drop',e=>{e.preventDefault();readImages([...e.dataTransfer.files].filter(f=>f.type.startsWith('image/')))});
 $('file').addEventListener('change',e=>{readImages([...e.target.files]);e.target.value=''});
+$('cam').addEventListener('change',e=>{readImages([...e.target.files]);e.target.value=''});
 $('addPaste').onclick=()=>{const parts=$('paste').value.split(/^\s*={3,}\s*$/m).map(s=>s.trim()).filter(Boolean);parts.forEach(p=>drafts.push({raw:p}));$('paste').value='';renderJobs()};
 $('saveAll').onclick=async()=>{
  if(!db){$('readMsg').textContent='还没连上资料库，请稍后再试。';return}
