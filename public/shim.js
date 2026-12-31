@@ -143,7 +143,7 @@
         let num = toDig(m[2]), rest = m[4];
         rest = rest.replace(/\(\s*[iIl1|]\s*[B8]\s*[o0O]\s*[xX]\s*\)/g, ' \u0001')
                    .replace(/\(\s*[B8]\s*[o0O]\s*[xX]\s*\)/g, ' \u0002')
-                   .replace(/(\d)\s*[B8](?=\s|$|\(|-)/g, (x, d) => d + 'B')
+                   .replace(/(\d)\s*[B8](?=\s|$|\(|-|\d+(?:\.\d+)?\s*[S5A])/g, (x, d) => d + 'B')
                    .replace(/(\d)\s*[S5](?=\s|$|\(|-)/g, (x, d) => d + 'S')
                    .replace(/(\d)\s*A\s*[1lI]/g, (x, d) => d + 'A1');
         // "128 (IBox)" with no letter at all is almost always "12B (IBox)"

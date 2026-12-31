@@ -236,6 +236,11 @@ $('day').value=today();
 /* ---------- parser (4D only) ---------- */
 const clean=raw=>String(raw||'').split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&!/[\u4e00-\u9fff]{4,}/.test(x));
 function headId(raw){const L=String(raw||'').split(/\r?\n/).slice(0,5).join(' ');const w=L.match(/\b(mw\d{3,})\s*\((\d+)\)/i);if(w)return w[1]+'-'+w[2];const m=L.match(/\((V?\d{4,})\)/);return m?m[1]:''}
+// On tickets "B" after an amount means Big (大), OCR often reads it as "8": 2B→28, 2B1S→281S, (IBox)→(I8ox)
+function fixB(a){
+ a=a.replace(/\(\s*[iIl1|]\s*[B8]\s*[o0O]\s*[xX]\s*\)/g,'(IBox)').replace(/\(\s*[B8]\s*[o0O]\s*[xX]\s*\)/g,'(Box)');
+ return a.replace(/(\d)\s*8(?=\s|$|\(|-|\d+(?:\.\d+)?\s*(?:S|A))/g,'$1B');
+}
 function parseTicket(raw,fallback){
  const L=String(raw||'').split(/\r?\n/).map(s=>s.trim());
  let year=(fallback||today()).slice(0,4),hm=0,dates=[],sec='bets',gt=null,time='';
@@ -252,8 +257,8 @@ function parseTicket(raw,fallback){
   {const st=ln.match(/^[*#%+x]\s*([A-Za-z0-9]{1,9})$/);if(st){const fx=st[1].toUpperCase().replace(/F/g,'E').replace(/R/g,'P').replace(/8/g,'B').replace(/X/g,'K').replace(/N/g,'M');if(/^[MPKTSBWHE]+$/.test(fx)){g={cos:[...new Set(fx)].join(''),bets:[]};t.groups.push(g);sec='bets';continue}}}
   if(m=ln.match(/^\*?\s*([MPKTSBWHE]{1,9})\s*(\*.*)?$/)){g={cos:[...new Set(m[1])].join(''),bets:[]};t.groups.push(g);sec='bets';continue}
   if(sec==='bets'&&(m=ln.match(/^(\d{6})\s*=\s*([\d.]+)\s*\(6D\)/i))){t.six+=(+m[2])*((g&&g.cos.length)||1);if(!g){g={cos:'',bets:[],extra:[]};t.groups.push(g)}(g.extra=g.extra||[]).push(ln);continue}
-  if(sec==='bets'&&(m=ln.match(/^[\[(]?(\d{4})[\])]?\s*(?:[=:~\-]|\s)\s*(.+)$/))&&(/=/.test(ln)||/^(\d+(?:\.\d+)?\s*[BSA]|[BS]\s*\d)/i.test(m[2]))){
-   const a=m[2],num=m[1];
+  if(sec==='bets'&&(m=ln.match(/^[\[(]?(\d{4})[\])]?\s*(?:[=:~\-]|\s)\s*(.+)$/))&&(/=/.test(ln)||/^(\d+(?:\.\d+)?\s*[BSA8]|[BS]\s*\d)/i.test(m[2]))){
+   const a=fixB(m[2]),num=m[1];
    const mode=/i\s*B(ox)?/i.test(a)?'ibox':/\bbox\b/i.test(a)?'box':'straight';
    const get=(r1,r2)=>{const x=a.match(r1)||a.match(r2);return x?+x[1]:0};
    const big=get(/(\d+(?:\.\d+)?)\s*B(?![a-z])/i,/(?:^|[\s(\-])B\s*(\d+(?:\.\d+)?)/);
