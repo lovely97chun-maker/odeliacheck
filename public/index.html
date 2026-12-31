@@ -224,7 +224,7 @@ function headId(raw){const L=String(raw||'').split(/\r?\n/).slice(0,5).join(' ')
 function parseTicket(raw,fallback){
  const L=String(raw||'').split(/\r?\n/).map(s=>s.trim());
  let year=(fallback||today()).slice(0,4),hm=0,dates=[],sec='bets',gt=null,time='';
- const t={groups:[],warn:[],id:headId(raw),cancelled:/CANCEL/i.test(raw),six:0};let g=null;
+ const t={groups:[],warn:[],id:headId(raw),cancelled:/C\s*A\s*N\s*C\s*E\s*L|\bVOID\b|取消|作废/i.test(raw)||/^V\d/.test(headId(raw)),six:0};let g=null;
  for(const ln of L.slice(0,5)){const m=ln.match(/^(\d{2})\.?(\d{2})\.?(\d{2})\s+(\d{2}):?(\d{2})/);if(m){year='20'+m[1];hm=+m[2];time=m[4]+':'+m[5];break}
   const k=ln.match(/(\d{2}):(\d{2})/);if(k&&!time)time=k[1]+':'+k[2]}
  for(const ln of L){
@@ -305,7 +305,8 @@ function check(t,ov,day){
  }
  return out;
 }
-const calc=(d,day)=>{const t=parseTicket(d.raw,d.date);day=day||t.date;const r=check(t,d.ov,day);const n=t.dates.length;const stake=t.cancelled?0:(d.stake!=null?d.stake/n:t.dayCost);return{t,r,stake,net:r.total-stake,day}};
+const cancelOf=t=>{if(t.cancelled||!t.id)return false;return tickets.some(o=>{const id=headId(o.raw);if(id&&t.id&&id==='V'+t.id)return true;const ot=parseTicket(o.raw,o.date);return ot.cancelled&&ot.id!==t.id&&id.replace(/^V/,'')===t.id})};
+const calc=(d,day)=>{const t=parseTicket(d.raw,d.date);if(cancelOf(t)){t.cancelled=true;t.warn.unshift('这张票有一张取消单（同单号，CANCELLED），所以不算')}day=day||t.date;const r=check(t,d.ov,day);const n=t.dates.length;const stake=t.cancelled?0:(d.stake!=null?d.stake/n:t.dayCost);return{t,r,stake,net:r.total-stake,day}};
 
 /* ---------- tabs ---------- */
 let tab='tk';
@@ -321,7 +322,7 @@ function render(){
  $('sStake').textContent=rm(st);$('sWin').textContent=rm(wn);
  $('sNet').textContent=(net>=0?'+':'−')+rm(Math.abs(net));
  $('sNetBox').className='net '+(list.length?(net>=0?'pos':'neg'):'');
- $('sNote').textContent=!list.length?'这天还没有票，按「＋ 加票」。':pend?`${list.length} 张票，${pend} 张还缺成绩，到「成绩」去填。`:`${list.length} 张票，全部对好了。`;
+ const nc=list.filter(x=>x.t.cancelled).length;$('sNote').textContent=(!list.length?'这天还没有票，按「＋ 加票」。':pend?`${list.length} 张票，${pend} 张还缺成绩，到「成绩」去填。`:`${list.length} 张票，全部对好了。`)+(nc?` 其中 ${nc} 张已取消，不算钱。`:'');
  renderTickets(list);renderHist();if(tab==='rv')renderRv();
 }
 function renderTickets(list){
