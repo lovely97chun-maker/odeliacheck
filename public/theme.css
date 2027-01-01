@@ -70,3 +70,6 @@
 :root #histTot th{background:light-dark(#fff6d8,#2c1d10);font-size:15px;color:var(--ink)}
 :root h2{font-size:24px}
 :root .lb button{background:#fff;color:#111;border-color:#fff}
+
+.fix{border:1px solid rgba(212,175,55,.55);border-radius:14px;padding:12px;background:rgba(212,175,55,.08)}
+.fix h4{color:#d4af37}

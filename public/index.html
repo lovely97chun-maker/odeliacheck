@@ -235,7 +235,7 @@ $('day').value=today();
 
 /* ---------- parser (4D only) ---------- */
 const clean=raw=>String(raw||'').split(/\r?\n/).map(x=>x.trim()).filter(x=>x&&!/[\u4e00-\u9fff]{4,}/.test(x));
-function headId(raw){const L=String(raw||'').split(/\r?\n/).slice(0,5).join(' ');const w=L.match(/\b(mw\d{3,})\s*\((\d+)\)/i);if(w)return w[1]+'-'+w[2];const m=L.match(/\((V?\d{4,})\)/);return m?m[1]:''}
+function headId(raw){const L=String(raw||'').split(/\r?\n/).slice(0,5).join(' ');const w=L.match(/\b(mw\d{3,})\s*\((\d+)\)/i);if(w)return w[1]+'-'+w[2];const m=L.match(/\((V?\d{4,})\)/);if(m)return m[1];const h=L.match(/\b\d{6}\s+\d{4}\s*[\[{(]?\s*(V?\d{4,6})\b/);return h?h[1]:''}
 // On tickets "B" after an amount means Big (大), OCR often reads it as "8": 2B→28, 2B1S→281S, (IBox)→(I8ox)
 function fixB(a){
  a=a.replace(/\(\s*[iIl1|]\s*[B8]\s*[o0O]\s*[xX]\s*\)/g,'(IBox)').replace(/\(\s*[B8]\s*[o0O]\s*[xX]\s*\)/g,'(Box)');
@@ -297,6 +297,7 @@ function mergeRaw(A0,B0){
  const gtA=A.some(x=>/GT\s*=|Total\s*\(/i.test(x)),gtB=B.some(x=>/GT\s*=|Total\s*\(/i.test(x));
  if(headId(B0)&&!headId(A0)||(gtA&&!gtB&&!headId(A0)===!headId(B0)))[A,B]=[B,A];
  const k=x=>x.replace(/\s+/g,'');const a=A.map(k),b=B.map(k);
+ {const isBet=x=>/^\d{4,6}[=\]\)]/.test(x);const bb=b.filter(isBet);const aset=new Set(a);if(bb.length&&bb.every(x=>aset.has(x))&&(!headId(B0)||headId(B0)===headId(A0)))return A.join('\n')}
  for(let i=0;i<=a.length-b.length;i++)if(b.every((x,j)=>a[i+j]===x))return A.join('\n');
  for(let i=Math.max(0,a.length-b.length);i<a.length;i++){const n=a.length-i;if(a.slice(i).every((x,j)=>b[j]===x))return [...A,...B.slice(n)].join('\n')}
  for(let i=0;i<a.length;i++){if(a.slice(i).every((x,j)=>b[j]===x))return [...A,...B.slice(a.length-i)].join('\n')}
@@ -352,7 +353,7 @@ function render(){
  $('sNet').textContent=(net>=0?'+':'−')+rm(Math.abs(net));
  $('sNetBox').className='net '+(list.length?(net>=0?'pos':'neg'):'');
  const nc=list.filter(x=>x.t.cancelled).length;$('sNote').textContent=(!list.length?'这天还没有票，按「＋ 加票」。':pend?`${list.length} 张票，${pend} 张还缺成绩，到「成绩」去填。`:`${list.length} 张票，全部对好了。`)+(nc?` 其中 ${nc} 张写取消，照样算钱。`:'');
- renderTickets(list);renderHist();if(tab==='rv')renderRv();if(typeof jobs!=='undefined'&&jobs.length&&tab==='add')renderJobs();
+ renderTickets(list);renderFixBar();renderHist();if(tab==='rv')renderRv();if(typeof jobs!=='undefined'&&jobs.length&&tab==='add')renderJobs();
 }
 function renderTickets(list){
  const box=$('tickets');
@@ -375,6 +376,7 @@ function renderTickets(list){
    ${dup?'<div class="row" style="margin-top:8px"><button class="small" data-act="mergedup">把同票号的合成一张</button></div>':''}
    ${t.dupOf||same?`<div class="row" style="margin-top:8px"><button class="small" data-goto="${esc(t.dupOf||same.id)}">看一样的那张（#${esc(headId((tickets.find(o=>o.id===(t.dupOf||same.id))||{}).raw||'')||'—')}）</button></div>`:''}
    ${!t.id&&!dup?'<div class="row" style="margin-top:8px"><button class="small" data-act="mergeprev">并到上一张</button></div>':''}
+   ${prob&&!d.checked?fixPanel(d,t):''}
    ${r.missing.size?`<p class="muted">还没有成绩：${[...r.missing].map(c=>esc(CO[c])).join('、')}</p>`:''}
    <div class="blk"><h4>截图</h4><div class="shots">${(d.imgs||[]).map(id=>`<img src="${esc(__imgUrl(id))}" alt="票的截图" data-big loading="lazy">`).join('')||'<span class="muted">这张没有存截图</span>'}</div>
     ${assets?'<button class="ghost small" data-act="addimg" style="margin-top:8px">＋ 加截图</button>':''}</div>
@@ -390,6 +392,36 @@ function renderTickets(list){
     <div class="row" style="margin-top:8px"><button class="small" data-act="save">保存</button><button class="ghost small" data-act="del">删除这张</button>${t.id||dup?'<button class="ghost small" data-act="mergeprev">并到上一张</button>':''}</div></details>
   </div></details>`}).join('');
 }
+function gtBad(t){return t.gt!=null&&Math.abs(t.gt-t.full)>.001}
+function fixPanel(d,t){
+ const n=(d.imgs||[]).length;const b=[];
+ if(n)b.push(`<button class="small" data-act="resplit">拆开重新读（${n} 张截图分开读，同一张票只算一次）</button>`);
+ if(gtBad(t))b.push(`<button class="ghost small" data-act="usegt">下注直接用 GT ${rm(t.gt-t.six*t.dates.length)}${t.six?'（已扣 6D）':''}</button>`);
+ b.push(`<button class="ghost small" data-act="openedit">自己改号码和价钱</button>`);
+ b.push(`<button class="ghost small" data-act="okcheck">没问题，算是检查过</button>`);
+ return `<div class="blk fix"><h4>怎么解决</h4><p class="muted" style="margin:0 0 8px">${n>1&&gtBad(t)?'看起来是几张不同的票被接在一起了，建议先按「拆开重新读」。':gtBad(t)?'总数跟 GT 对不上，可以重读、直接用 GT，或自己改。':'看一下截图，没问题就按「算是检查过」。'}</p><div class="row" style="flex-wrap:wrap;gap:8px">${b.join('')}</div></div>`}
+// same problem elsewhere on this day → offer to fix them all the same way
+let lastFix=null;
+const FIXNAME={resplit:'拆开重新读',usegt:'下注直接用 GT',okcheck:'算是检查过'};
+function sameProblem(act,exceptId){const day=$('day').value;return dayTickets(day).filter(({d,t})=>d.id!==exceptId&&!d.checked&&!t.dupOf&&(act==='okcheck'?t.warn.some(w=>!/6D|照样算钱|手动改过/.test(w)):gtBad(t))&&(act!=='resplit'||(d.imgs||[]).length))}
+function renderFixBar(){let el=$('fixBar');if(!el){el=document.createElement('div');el.id='fixBar';$('tickets').before(el)}
+ if(!lastFix){el.innerHTML='';return}const rest=sameProblem(lastFix.act,lastFix.id);if(!rest.length){el.innerHTML='';return}
+ el.innerHTML=`<div class="blk fix" style="margin-bottom:12px">刚才用「${FIXNAME[lastFix.act]}」处理了一张。这天还有 <b>${rest.length}</b> 张${lastFix.act==='okcheck'?'要检查':'总数跟 GT 对不上'}，要全部用同一个方法吗？
+  <div class="row" style="margin-top:8px;gap:8px"><button class="small" data-fixall>全部这样处理</button><button class="ghost small" data-fixno>不用</button></div></div>`}
+document.addEventListener('click',async e=>{
+ if(e.target.closest('[data-fixno]')){lastFix=null;renderFixBar();return}
+ if(!e.target.closest('[data-fixall]'))return;const act=lastFix.act;const rest=sameProblem(act,lastFix.id);lastFix=null;renderFixBar();
+ if(act==='resplit')show('add');
+ for(const {d,t} of rest)await doFix(act,d,t);alertMsg(rest.length+' 张已经用「'+FIXNAME[act]+'」处理');});
+async function doFix(act,d,t){
+ if(act==='usegt'){await upd(d.id,{stake:r2(t.gt-t.six*t.dates.length),checked:true});return}
+ if(act==='okcheck'){await upd(d.id,{checked:true});return}
+ if(act==='resplit'){const ids=d.imgs||[];if(!ids.length)return;
+  const list=[];for(const imgId of ids){try{const blob=await (await fetch(__imgUrl(imgId))).blob();list.push({state:'wait',blob,url:__imgUrl(imgId),imgId,from:d.id})}catch(e){}}
+  if(!list.length){alertMsg('截图拿不到，没有拆');return}
+  // put the original bets aside so re-reading does not merge back into it
+  await db.doc('tickets/'+d.id).delete();const i=tickets.findIndex(x=>x.id===d.id);if(i>=0)tickets.splice(i,1);
+  jobs.push(...list);renderJobs();if(!running)runJobs()}}
 function readGroups(root,t){return [...root.querySelectorAll('.be')].map(be=>{const g0=t.groups[+be.dataset.g]||{};const cos=[...new Set(be.querySelector('.co-in').value.toUpperCase().replace(/[^MPTSBKWHE]/g,''))].join('');
  const num=v=>{const x=parseFloat(v);return isFinite(x)&&x>0?x:0};
  const bets=[...be.querySelectorAll('tbody tr')].map(tr=>({num:(tr.querySelector('.b-num').value.match(/\d{4}/)||[''])[0],big:num(tr.querySelector('.b-big').value),small:num(tr.querySelector('.b-small').value),a:num(tr.querySelector('.b-a').value),mode:tr.querySelector('.b-mode').value})).filter(x=>x.num);
@@ -497,6 +529,10 @@ box.addEventListener('click',async e=>{
  if(b.dataset.act==='savebets'){const t=parseTicket(d.raw,d.date);const groups=readGroups(tk,t);
   const raw=rebuildRaw(d.raw,groups);b.disabled=true;await upd(id,{raw,edited:true});alertMsg('号码和价钱已保存，重新对过了');return}
  if(b.dataset.act==='addimg'){addImgFor=id;$('addImgFile').click();return}
+ if(b.dataset.act==='openedit'){const ed=[...tk.querySelectorAll('details.blk')].find(x=>/改号码和价钱/.test(x.querySelector('summary').textContent));if(ed){ed.open=true;ed.scrollIntoView({behavior:'smooth',block:'start'})}return}
+ if(['resplit','usegt','okcheck'].includes(b.dataset.act)){const t=parseTicket(d.raw,d.date);b.disabled=true;
+  if(b.dataset.act==='resplit'){b.textContent='正在拆开重读…';show('add');alertMsg('正在把截图分开重读，进度在「＋ 加票」')}
+  await doFix(b.dataset.act,d,t);lastFix={act:b.dataset.act,id};renderFixBar();return}
  if(b.dataset.act==='mergeprev'||b.dataset.act==='mergedup'){
   let into;if(b.dataset.act==='mergedup'){const id0=headId(d.raw);into=tickets.find(o=>o.id!==d.id&&headId(o.raw)===id0)}else{const i=tickets.findIndex(o=>o.id===id);into=tickets[i-1]}
   if(!into){alertMsg('找不到上一张可以合并');return}
@@ -654,7 +690,7 @@ function ov(top,bot){const a=clean(top).map(x=>x.replace(/\s+/g,'')),b=clean(bot
 const busy=x=>x&&['prep','wait','read'].includes(x.state);
 let flushing=false,again=false;
 async function flush(){if(flushing){again=true;return}flushing=true;try{do{again=false;await flushOnce()}while(again)}finally{flushing=false}}
-const upBlobs=async list=>{const ids=[];if(assets)for(const x of list){if(!x||!x.blob)continue;try{ids.push((await assets.upload(x.blob)).id)}catch(e){}}return ids};
+const upBlobs=async list=>{const ids=[];for(const x of list){if(x&&x.imgId){ids.push(x.imgId);continue}if(!assets)continue;if(!x||!x.blob)continue;try{ids.push((await assets.upload(x.blob)).id)}catch(e){}}return ids};
 async function saveOne(j){
  j.state='saving';renderJobs();
  const t=parseTicket(j.raw,$('day').value);
@@ -667,7 +703,7 @@ async function saveOne(j){
   j.state=same?'dup':'merged';j.into='#'+t.id;j.saved=old.id;j.finalRaw=raw;
  }else{
   const ids=await upBlobs(all);const id='t'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-  const doc={raw:j.raw,date:t.date,created:Date.now(),imgs:ids};await db.doc('tickets/'+id).set(doc);tickets.push({id,...doc});
+  const doc={raw:j.raw,date:t.date,created:Date.now(),imgs:ids};await db.doc('tickets/'+id).set(doc);if(!tickets.some(x=>x.id===id))tickets.push({id,...doc});
   j.state='saved';j.saved=id;j.finalRaw=j.raw;
  }
  (j.extra||[]).forEach(x=>{x.state='merged';x.into=t.id?'#'+t.id:'上一张';x.saved=j.saved;x.finalRaw=j.finalRaw});
@@ -685,7 +721,7 @@ async function flushOnce(){
     let pick=null;
     if(sN>sP)pick='N';else if(sP>sN)pick='P';
     else if(Nok&&headId(Nok.raw)&&!hasGT(Nok.raw)&&hasGT(j.raw))pick='N';
-    else if(P&&!hasGT(P.finalRaw))pick='P';else if(Nok&&!hasGT(Nok.raw))pick='N';else if(P)pick='P';else if(Nok)pick='N';
+    else if(P&&!hasGT(P.finalRaw))pick='P';else if(Nok&&!hasGT(Nok.raw))pick='N';else if(!hasGT(j.raw)&&P)pick='P';
     if(pick==='N'){Nok.raw=mergeRaw(Nok.raw,j.raw);(Nok.extra=Nok.extra||[]).push(j);j.host=Nok;j.state='pending';continue}
     if(pick==='P'){const d=tickets.find(o=>o.id===P.saved);if(d){j.state='saving';renderJobs();const raw=mergeRaw(d.raw,j.raw);const ids=await upBlobs([j]);const {id:_,...rest}=d;
       await db.doc('tickets/'+d.id).set({...rest,raw,date:parseTicket(raw,d.date).date,imgs:[...(d.imgs||[]),...ids]});Object.assign(d,{raw,imgs:[...(d.imgs||[]),...ids]});

@@ -1,5 +1,5 @@
 // 让手机可以把网页「安装」成 app。只帮忙离线时显示首页，资料一定从伺服器拿。
-const CACHE = 'facai-v2';
+const CACHE = 'facai-v3';
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(['/', '/theme.css', '/shim.js', '/icons/icon-192.png'])).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(self.clients.claim()); });
 self.addEventListener('fetch', e => {
