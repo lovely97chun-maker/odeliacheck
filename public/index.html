@@ -256,6 +256,9 @@ function parseTicket(raw,fallback){
    continue}
   {const st=ln.match(/^[*#%+x]\s*([A-Za-z0-9]{1,9})$/);if(st){const fx=st[1].toUpperCase().replace(/F/g,'E').replace(/R/g,'P').replace(/8/g,'B').replace(/X/g,'K').replace(/N/g,'M');if(/^[MPKTSBWHE]+$/.test(fx)){g={cos:[...new Set(fx)].join(''),bets:[]};t.groups.push(g);sec='bets';continue}}}
   if(m=ln.match(/^\*?\s*([MPKTSBWHE]{1,9})\s*(\*.*)?$/)){g={cos:[...new Set(m[1])].join(''),bets:[]};t.groups.push(g);sec='bets';continue}
+  // "H 1127=B(S.O)" = that permutation sold out at H; "H =B(S.O)" = the bet just above is sold out at H
+  if(sec==='bets'&&(m=ln.match(/^([MPKTSBWHE])\s*\(?(\d{4})?\)?\s*=\s*\w*\s*\(\s*S\s*\.?\s*O\s*\.?\s*\)/i))){if(!g){g={cos:'',bets:[]};t.groups.push(g)}const c=m[1].toUpperCase();
+   if(m[2])(g.so=g.so||[]).push({c,num:m[2]});else{const lb=g.bets[g.bets.length-1];if(lb)(lb.soAll=lb.soAll||[]).push(c)}continue}
   if(sec==='bets'&&(m=ln.match(/^(\d{6})\s*=\s*([\d.]+)\s*\(6D\)/i))){t.six+=(+m[2])*((g&&g.cos.length)||1);if(!g){g={cos:'',bets:[],extra:[]};t.groups.push(g)}(g.extra=g.extra||[]).push(ln);continue}
   if(sec==='bets'&&(m=ln.match(/^[\[(]?(\d{4})[\])]?\s*(?:[=:~\-]|\s)\s*(.+)$/))&&(/=/.test(ln)||/^(\d+(?:\.\d+)?\s*[BSA8]|[BS]\s*\d)/i.test(m[2]))){
    const a=fixB(m[2]),num=m[1];
@@ -270,7 +273,7 @@ function parseTicket(raw,fallback){
  }
  t.dates=dates.length?dates:[fallback||today()];t.date=t.dates[0];t.gt=gt;t.time=time;
  t.count=t.groups.reduce((s,g)=>s+g.bets.length,0);
- t.dayCost=t.groups.reduce((s,g)=>s+g.bets.reduce((x,b)=>x+(b.big+b.small+b.a)*(b.mode==='box'?perms(b.num):1)*g.cos.length,0),0);
+ t.dayCost=t.groups.reduce((s,g)=>s+[...g.cos].reduce((x,c)=>x+gCostCo(g,c),0),0);t.soldOut=t.groups.some(g=>(g.so||[]).length||g.bets.some(b=>(b.soAll||[]).length));
  t.cost=t.dayCost*t.dates.length;t.full=(t.dayCost+t.six)*t.dates.length; // GT on the ticket includes 6D, our totals do not
  if(t.cancelled)t.warn.push('票上写取消（CANCEL），照样算钱');
  if(!t.id)t.warn.push('没有票头，可能是另一张票的一部分');
@@ -289,7 +292,7 @@ function rebuildRaw(raw,groups){
  const isBet=x=>/^\[?\d{4}\]?\s*=|^\d{6}\s*=/.test(x.trim());
  let i0=L.findIndex(x=>isCo(x)||isBet(x));if(i0<0)i0=L.length;
  let i1=L.findIndex((x,i)=>i>=i0&&/GT\s*=|Total\s*\(|6\s*\+\s*1\s*D|DRAGON|NINE|^(Points|GDP|FREE\s*JP)/i.test(x.trim()));if(i1<0)i1=L.length;
- const mid=[];for(const g of groups){if(!g.bets.length&&!(g.extra||[]).length)continue;mid.push('*'+g.cos);(g.extra||[]).forEach(x=>mid.push(x));g.bets.forEach(b=>mid.push(fmtBet(b)))}
+ const mid=[];for(const g of groups){if(!g.bets.length&&!(g.extra||[]).length)continue;mid.push('*'+g.cos);(g.extra||[]).forEach(x=>mid.push(x));g.bets.forEach(b=>{mid.push(fmtBet(b));(b.soAll||[]).forEach(c=>mid.push(c+' =B(S.O)'))});(g.so||[]).forEach(x=>mid.push(x.c+' '+x.num+'=B(S.O)'))}
  return [...L.slice(0,i0),...mid,...L.slice(i1)].join('\n');
 }
 function mergeRaw(A0,B0){
@@ -306,7 +309,13 @@ function mergeRaw(A0,B0){
 }
 
 const gCost=g=>g.bets.reduce((x,b)=>x+(b.big+b.small+b.a)*(b.mode==='box'?perms(b.num):1),0);
-const breakdown=t=>t.groups.filter(g=>g.bets.length).map(g=>`<span class="bk"><b>${esc(g.cos||'没有公司')}</b> 每家 ${rm(gCost(g))} × ${g.cos.length||0} 家 = ${rm(gCost(g)*(g.cos.length||0))}</span>`).join('')+(t.six?`<span class="bk"><b>6D</b> ${rm(t.six)}（不算）</span>`:'')+(t.dates.length>1?`<span class="bk">× ${t.dates.length} 天</span>`:'');
+const allPerms=n=>[...new Set((function p(a){if(a.length<2)return [a];const o=[];for(let i=0;i<a.length;i++)for(const r of p(a.slice(0,i)+a.slice(i+1)))o.push(a[i]+r);return o})(n))];
+// which of this bet's numbers are sold out at company c: 'all' or a Set
+function soldFor(g,b,c){if((b.soAll||[]).includes(c))return 'all';const S=new Set();for(const x of g.so||[])if(x.c===c&&(b.mode==='straight'?x.num===b.num:srt(x.num)===srt(b.num)))S.add(x.num);return S}
+function betCostCo(g,b,c){const s=soldFor(g,b,c),amt=b.big+b.small+b.a;if(s==='all')return 0;
+ if(b.mode==='box')return amt*(perms(b.num)-allPerms(b.num).filter(x=>s.has(x)).length);if(b.mode==='straight')return s.has(b.num)?0:amt;return amt}
+const gCostCo=(g,c)=>g.bets.reduce((x,b)=>x+betCostCo(g,b,c),0);
+const breakdown=t=>t.groups.filter(g=>g.bets.length).map(g=>{const cs=[...g.cos].map(c=>gCostCo(g,c));const tot=cs.reduce((a,b)=>a+b,0);const same=cs.every(x=>x===gCost(g));return same?`<span class="bk"><b>${esc(g.cos||'没有公司')}</b> 每家 ${rm(gCost(g))} × ${g.cos.length||0} 家 = ${rm(gCost(g)*(g.cos.length||0))}</span>`:`<span class="bk"><b>${esc(g.cos)}</b> ${[...g.cos].map((c,i)=>c+' '+rm(cs[i])).join(' + ')} = ${rm(tot)}（有卖完 S.O，不算钱）</span>`}).join('')+(t.six?`<span class="bk"><b>6D</b> ${rm(t.six)}（不算）</span>`:'')+(t.dates.length>1?`<span class="bk">× ${t.dates.length} 天</span>`:'');
 const betSig=t=>t.dates.join(',')+'|'+t.groups.map(g=>g.cos+':'+g.bets.map(b=>b.num+b.mode+b.big+'/'+b.small+'/'+b.a).sort().join(',')).sort().join(';');
 // score an OCR reading: best when the computed stake equals the ticket's GT
 window.__ocrScore=txt=>{const t=parseTicket(txt,today());const ok=t.count>0&&t.gt!=null&&Math.abs(t.gt-t.full)<.001;
@@ -318,8 +327,8 @@ function check(t,ov,day,R0){
  for(const g of t.groups)for(const c of g.cos){
   const R=resArr(r,c);if(!R||!R.t.length){out.missing.add(c);continue}
   for(const b of g.bets){
-   const p=perms(b.num),unit=b.mode==='ibox'?1/p:1;
-   const hit=x=>b.mode==='straight'?x===b.num:srt(x)===srt(b.num);
+   const p=perms(b.num),unit=b.mode==='ibox'?1/p:1;const so=soldFor(g,b,c);if(so==='all')continue;
+   const hit=x=>!so.has(x)&&(b.mode==='straight'?x===b.num:srt(x)===srt(b.num));
    const add=(tier,res,amt)=>{if(amt<=0)return;const key=day+'|'+b.num+'|'+c+'|'+tier+'|'+res;const o=ov&&ov[key];const v=o!=null?o:r2(amt);out.wins.push({key,num:b.num,c,tier,res,calc:r2(amt),amt:v,ov:o!=null});out.total+=v};
    R.t.forEach((x,i)=>{if(i<3&&hit(x))add(TN[i],x,b.big*unit*[rates.f[c]??2600,rates.b2,rates.b3][i]+b.small*unit*[rates.s1,rates.s2,rates.s3][i]+(i===0?b.a*unit*rates.a:0))});
    R.s.forEach(x=>{if(hit(x))add('特别奖',x,b.big*unit*rates.sp)});
@@ -425,7 +434,7 @@ async function doFix(act,d,t){
 function readGroups(root,t){return [...root.querySelectorAll('.be')].map(be=>{const g0=t.groups[+be.dataset.g]||{};const cos=[...new Set(be.querySelector('.co-in').value.toUpperCase().replace(/[^MPTSBKWHE]/g,''))].join('');
  const num=v=>{const x=parseFloat(v);return isFinite(x)&&x>0?x:0};
  const bets=[...be.querySelectorAll('tbody tr')].map(tr=>({num:(tr.querySelector('.b-num').value.match(/\d{4}/)||[''])[0],big:num(tr.querySelector('.b-big').value),small:num(tr.querySelector('.b-small').value),a:num(tr.querySelector('.b-a').value),mode:tr.querySelector('.b-mode').value})).filter(x=>x.num);
- return{cos,bets,extra:g0.extra||[]}})}
+ bets.forEach((b,i)=>{const o=(g0.bets||[]).find(x=>x.num===b.num&&x.mode===b.mode);if(o&&o.soAll)b.soAll=o.soAll});return{cos,bets,extra:g0.extra||[],so:g0.so||[]}})}
 /* ---------- review mode: swipe through tickets one by one ---------- */
 let rvIdx=0,rvIds=[],rvSig='';
 function rvList(){const day=$('day').value;let l=dayTickets(day);if($('rvOnly').checked)l=l.filter(x=>!x.d.checked||x.d.id===rvIds[rvIdx]);return l}
